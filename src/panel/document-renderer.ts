@@ -1,5 +1,6 @@
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
+import { strings } from "./i18n.js";
 
 const escape = (text: string) =>
   text.replace(
@@ -19,7 +20,7 @@ export function renderDocument(source: string): DocumentFragment {
         return `<pre><code>${escape(text)}</code></pre>`;
       },
       html: ({ text }) => escape(text),
-      image: ({ text }) => escape(text || "Image"),
+      image: ({ text }) => escape(text || strings.documentImageFallback),
       link({ href, tokens }) {
         const label = this.parser.parseInline(tokens);
         if (!/^https?:\/\//i.test(href) && !href.startsWith("#")) return label;
@@ -82,7 +83,10 @@ export function renderDocument(source: string): DocumentFragment {
     if (input.type !== "checkbox") input.remove();
     else {
       input.disabled = true;
-      input.setAttribute("aria-label", input.parentElement?.textContent?.trim() || "Document task");
+      input.setAttribute(
+        "aria-label",
+        input.parentElement?.textContent?.trim() || strings.documentTaskFallback,
+      );
     }
   }
   for (const table of fragment.querySelectorAll("table")) {

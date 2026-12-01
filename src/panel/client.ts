@@ -182,18 +182,10 @@ export function createClient(host: HostClient) {
           caught.code !== "CLI_TIMEOUT"
         )
           throw caught;
-        throw new ServiceRequestError(
-          "CREATE_UNKNOWN",
-          "Creation outcome is unknown; check the original project before retrying.",
-          "unknown",
-        );
+        throw new ServiceRequestError("CREATE_UNKNOWN", strings.creationUnknownCheck, "unknown");
       }
       if (value.root !== scope.root || value.change !== name)
-        throw new ServiceRequestError(
-          "BAD_SERVICE_DATA",
-          "Creation outcome is unknown.",
-          "unknown",
-        );
+        throw new ServiceRequestError("BAD_SERVICE_DATA", strings.creationUnknownCheck, "unknown");
     },
     delete: async (scope: Scope, change: string): Promise<void> => {
       let value: Record<string, unknown>;
@@ -213,18 +205,10 @@ export function createClient(host: HostClient) {
           caught.code !== "BAD_SERVICE_DATA"
         )
           throw caught;
-        throw new ServiceRequestError(
-          "DELETE_UNKNOWN",
-          "Deletion outcome is unknown; check the original project before retrying.",
-          "unknown",
-        );
+        throw new ServiceRequestError("DELETE_UNKNOWN", strings.deletionUnknownCheck, "unknown");
       }
       if (value.root !== scope.root || value.change !== change)
-        throw new ServiceRequestError(
-          "DELETE_UNKNOWN",
-          "Deletion outcome is unknown; check the original project before retrying.",
-          "unknown",
-        );
+        throw new ServiceRequestError("DELETE_UNKNOWN", strings.deletionUnknownCheck, "unknown");
     },
   };
 }

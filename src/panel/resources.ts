@@ -1,5 +1,6 @@
 import type { Task } from "../contracts.js";
 import type { Client, Scope } from "./client.js";
+import { strings } from "./i18n.js";
 
 export type ReadState<T> = { value: T | null; pending: boolean; error: Error | null };
 export type Read<T> = { state: ReadState<T>; completion: Promise<ReadState<T>> | null };
@@ -42,7 +43,7 @@ export function createResources(
   function read<T>(scope: Scope, key: string, load: () => Promise<T>, retry = false): Read<T> {
     if (!active(scope))
       return {
-        state: { value: null, pending: false, error: new Error("OpenSpec context changed.") },
+        state: { value: null, pending: false, error: new Error(strings.contextChanged) },
         completion: null,
       };
     let entry = cache.get(key) as Entry<T> | undefined;
@@ -63,9 +64,7 @@ export function createResources(
           if (started !== generation || !active(scope) || cache.get(key) !== current) return;
           const size = new TextEncoder().encode(JSON.stringify(value)).length;
           if (bytes + size > maxBytes) {
-            current.error = new Error(
-              "Session read limit reached. Refresh to clear retained reads.",
-            );
+            current.error = new Error(strings.sessionReadLimit);
           } else {
             current.value = value;
             current.bytes = size;
@@ -74,7 +73,7 @@ export function createResources(
         },
         (caught: unknown) => {
           if (started === generation && active(scope) && cache.get(key) === current)
-            current.error = caught instanceof Error ? caught : new Error("OpenSpec read failed.");
+            current.error = caught instanceof Error ? caught : new Error(strings.readFailed);
         },
       )
       .then(() => {

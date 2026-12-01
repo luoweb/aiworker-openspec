@@ -2772,6 +2772,11 @@ ${GUEST_UI_LOOK_CSS}`;
     openSpecQuickstart: "OpenSpec quickstart",
     noProjectSelected: "No project selected",
     invalidServiceData: "The local OpenSpec service returned invalid data.",
+    creationUnknownCheck: "Creation outcome is unknown; check the original project before retrying.",
+    deletionUnknownCheck: "Deletion outcome is unknown; check the original project before retrying.",
+    contextChanged: "OpenSpec context changed.",
+    sessionReadLimit: "Session read limit reached. Refresh to clear retained reads.",
+    readFailed: "OpenSpec read failed.",
     serviceNoOpenspecRoot: "This directory does not resolve to an OpenSpec project.",
     serviceCliUnavailable: "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
     serviceCliTimeout: "The OpenSpec CLI request timed out.",
@@ -2942,6 +2947,11 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
     openSpecQuickstart: "OpenSpec \u5FEB\u901F\u5165\u95E8",
     noProjectSelected: "\u672A\u9009\u62E9\u9879\u76EE",
     invalidServiceData: "\u672C\u5730 OpenSpec \u670D\u52A1\u8FD4\u56DE\u4E86\u65E0\u6548\u6570\u636E\u3002",
+    creationUnknownCheck: "\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\u3002\u8BF7\u68C0\u67E5\u539F\u9879\u76EE\u540E\u518D\u91CD\u8BD5\u3002",
+    deletionUnknownCheck: "\u5220\u9664\u7ED3\u679C\u672A\u77E5\u3002\u8BF7\u68C0\u67E5\u539F\u9879\u76EE\u540E\u518D\u91CD\u8BD5\u3002",
+    contextChanged: "OpenSpec \u4E0A\u4E0B\u6587\u5DF2\u66F4\u6539\u3002",
+    sessionReadLimit: "\u4F1A\u8BDD\u8BFB\u53D6\u5DF2\u8FBE\u4E0A\u9650\u3002\u8BF7\u5237\u65B0\u4EE5\u6E05\u9664\u4FDD\u7559\u7684\u8BFB\u53D6\u5185\u5BB9\u3002",
+    readFailed: "OpenSpec \u8BFB\u53D6\u5931\u8D25\u3002",
     serviceNoOpenspecRoot: "\u5F53\u524D\u76EE\u5F55\u4E0D\u662F OpenSpec \u9879\u76EE\u3002",
     serviceCliUnavailable: "OpenSpec CLI \u4E0D\u53EF\u7528\u3002\u8BF7\u5728\u670D\u52A1\u5668\u4E0A\u5B89\u88C5 openspec \u540E\u91CD\u8BD5\u3002",
     serviceCliTimeout: "OpenSpec \u8BF7\u6C42\u8D85\u65F6\u3002",
@@ -3245,18 +3255,10 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
         } catch (caught) {
           if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
             throw caught;
-          throw new ServiceRequestError(
-            "CREATE_UNKNOWN",
-            "Creation outcome is unknown; check the original project before retrying.",
-            "unknown"
-          );
+          throw new ServiceRequestError("CREATE_UNKNOWN", strings.creationUnknownCheck, "unknown");
         }
         if (value.root !== scope.root || value.change !== name)
-          throw new ServiceRequestError(
-            "BAD_SERVICE_DATA",
-            "Creation outcome is unknown.",
-            "unknown"
-          );
+          throw new ServiceRequestError("BAD_SERVICE_DATA", strings.creationUnknownCheck, "unknown");
       },
       delete: async (scope, change) => {
         let value;
@@ -3272,18 +3274,10 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
         } catch (caught) {
           if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA")
             throw caught;
-          throw new ServiceRequestError(
-            "DELETE_UNKNOWN",
-            "Deletion outcome is unknown; check the original project before retrying.",
-            "unknown"
-          );
+          throw new ServiceRequestError("DELETE_UNKNOWN", strings.deletionUnknownCheck, "unknown");
         }
         if (value.root !== scope.root || value.change !== change)
-          throw new ServiceRequestError(
-            "DELETE_UNKNOWN",
-            "Deletion outcome is unknown; check the original project before retrying.",
-            "unknown"
-          );
+          throw new ServiceRequestError("DELETE_UNKNOWN", strings.deletionUnknownCheck, "unknown");
       }
     };
   }
@@ -3317,7 +3311,7 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
     function read(scope, key, load, retry = false) {
       if (!active2(scope))
         return {
-          state: { value: null, pending: false, error: new Error("OpenSpec context changed.") },
+          state: { value: null, pending: false, error: new Error(strings.contextChanged) },
           completion: null
         };
       let entry = cache.get(key);
@@ -3336,9 +3330,7 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
           if (started !== generation || !active2(scope) || cache.get(key) !== current) return;
           const size = new TextEncoder().encode(JSON.stringify(value)).length;
           if (bytes + size > maxBytes) {
-            current.error = new Error(
-              "Session read limit reached. Refresh to clear retained reads."
-            );
+            current.error = new Error(strings.sessionReadLimit);
           } else {
             current.value = value;
             current.bytes = size;
@@ -3347,7 +3339,7 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
         },
         (caught) => {
           if (started === generation && active2(scope) && cache.get(key) === current)
-            current.error = caught instanceof Error ? caught : new Error("OpenSpec read failed.");
+            current.error = caught instanceof Error ? caught : new Error(strings.readFailed);
         }
       ).then(() => {
         if (current.pending === completion) current.pending = null;
@@ -7194,7 +7186,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return `<pre><code>${escape(text2)}</code></pre>`;
         },
         html: ({ text: text2 }) => escape(text2),
-        image: ({ text: text2 }) => escape(text2 || "Image"),
+        image: ({ text: text2 }) => escape(text2 || strings.documentImageFallback),
         link({ href, tokens }) {
           const label = this.parser.parseInline(tokens);
           if (!/^https?:\/\//i.test(href) && !href.startsWith("#")) return label;
@@ -7251,7 +7243,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (input.type !== "checkbox") input.remove();
       else {
         input.disabled = true;
-        input.setAttribute("aria-label", input.parentElement?.textContent?.trim() || "Document task");
+        input.setAttribute(
+          "aria-label",
+          input.parentElement?.textContent?.trim() || strings.documentTaskFallback
+        );
       }
     }
     for (const table of fragment.querySelectorAll("table")) {
@@ -8659,12 +8654,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!current()) return;
         const listed = listing.changes.find((item) => item.id === change.id);
         if (!listed || listed.totalTasks > 0 && listed.completedTasks === listed.totalTasks)
-          throw new Error("This change is no longer applicable. Refresh before starting Apply.");
+          throw new Error(strings.changeNotApplicable);
         dispatched = true;
         const result = await host2.startSession({
           providerId: "openspec-board",
           id: change.id,
-          title: `Apply ${change.id}`,
+          title: strings.applySessionTitle(change.id),
           url: "https://openspec.dev/docs/quickstart",
           projectId: project.id,
           worktree: { kind: "new", name: change.id },
@@ -8673,12 +8668,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         knownSession = result.sessionId;
         if (!current()) return;
-        const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
+        const resource = result.worktree ? strings.worktreeRetained(result.worktree.name, result.worktree.directory) : "";
         if (!result.sessionId || result.sent !== "sent") {
           await host2.toast({
             kind: "error",
             persistent: true,
-            message: result.sessionId ? `Session ${result.sessionId} exists, but Apply submission was not confirmed (${result.sent}).${resource} Inspect it before another attempt.` : `Apply creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`
+            message: result.sessionId ? strings.applyNotConfirmed(result.sessionId, result.sent, resource) : strings.applyCreationFailed(
+              "failure" in result ? result.failure : "unknown",
+              resource
+            )
           });
           return;
         }
@@ -8686,13 +8684,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           await host2.toast({
             kind: "error",
             persistent: true,
-            message: `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`
+            message: strings.applyUnexpectedWorktree(result.sessionId, resource)
           });
           return;
         }
         await host2.toast({
           kind: result.linked === false ? "info" : "success",
-          message: `Apply submitted in session ${result.sessionId}.${result.linked === false ? " Its workflow reference could not be saved." : ""}`
+          message: strings.applySubmitted(result.sessionId, result.linked === false)
         });
         if (current()) await host2.openSession(result.sessionId);
       } catch (caught) {
@@ -8700,7 +8698,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         await host2.toast({
           kind: "error",
           persistent: dispatched,
-          message: knownSession ? `Apply session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : dispatched ? `Apply launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
+          message: knownSession ? strings.applySessionNotOpened(knownSession) : dispatched ? strings.applyUncertain(caught instanceof Error ? caught.message : "") : caught instanceof Error ? caught.message : strings.worktreeInspectionFailed
         });
       } finally {
         worktreePending.delete(key);
@@ -8881,14 +8879,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (result.sessionId && result.sent === "sent") {
           await host2.toast({
             kind: result.linked !== false ? "success" : "info",
-            message: result.linked !== false ? `Archive prompt submitted in session ${result.sessionId}. Use refresh to see updates.` : `Archive prompt submitted in session ${result.sessionId}, but its workflow reference could not be saved.`
+            message: strings.archiveSubmitted(result.sessionId, result.linked !== false)
           });
         } else {
-          const reason = result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
+          const reason = result.sent === "no-model" ? strings.archiveNoModel : strings.archiveSubmission(result.sent);
           await host2.toast({
             kind: "error",
             persistent: true,
-            message: result.sessionId ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}` : "The archive session could not be created. Inspect sessions before starting again."
+            message: result.sessionId ? strings.archiveNotSubmitted(result.sessionId, reason, result.linked !== false) : strings.archiveSessionFailed
           });
         }
       } catch (caught) {
@@ -8899,7 +8897,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         await host2.toast({
           kind: "error",
           persistent: !knownRefusal,
-          message: knownRefusal ? `Archive launch failed: ${caught.message}` : "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically."
+          message: knownRefusal ? strings.archiveLaunchFailed(caught.message) : strings.archiveUncertain
         });
       } finally {
         archivePending = false;
@@ -8948,9 +8946,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         resources.invalidateChange(attempt.scope, attempt.name);
         render();
         loadBoard(true, true);
-        queueMicrotask(
-          () => appRoot.querySelector('input[aria-label="Search changes"]')?.focus()
-        );
+        queueMicrotask(() => appRoot.querySelector(".board-search input")?.focus());
       }
     });
     const detailView = mountDetailView(detailRoot, {
@@ -8967,7 +8963,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             });
             return;
           }
-          await host2.toast({ kind: "success", message: "Change name copied" });
+          await host2.toast({ kind: "success", message: strings.changeNameCopied });
         })().catch(() => {
         });
       },
@@ -8996,7 +8992,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const opener = [...appRoot.querySelectorAll(".card-main")].find(
             (button2) => button2.textContent === name
           );
-          (opener ?? appRoot.querySelector('input[aria-label="Search changes"]'))?.focus();
+          (opener ?? appRoot.querySelector(".board-search input"))?.focus();
         });
       },
       selectArtifact,

@@ -358,12 +358,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       if (!current()) return;
       const listed = listing.changes.find((item) => item.id === change.id);
       if (!listed || (listed.totalTasks > 0 && listed.completedTasks === listed.totalTasks))
-        throw new Error("This change is no longer applicable. Refresh before starting Apply.");
+        throw new Error(strings.changeNotApplicable);
       dispatched = true;
       const result = await host.startSession({
         providerId: "openspec-board",
         id: change.id,
-        title: `Apply ${change.id}`,
+        title: strings.applySessionTitle(change.id),
         url: "https://openspec.dev/docs/quickstart",
         projectId: project.id,
         worktree: { kind: "new", name: change.id },
@@ -373,15 +373,18 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       knownSession = result.sessionId;
       if (!current()) return;
       const resource = result.worktree
-        ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.`
+        ? strings.worktreeRetained(result.worktree.name, result.worktree.directory)
         : "";
       if (!result.sessionId || result.sent !== "sent") {
         await host.toast({
           kind: "error",
           persistent: true,
           message: result.sessionId
-            ? `Session ${result.sessionId} exists, but Apply submission was not confirmed (${result.sent}).${resource} Inspect it before another attempt.`
-            : `Apply creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`,
+            ? strings.applyNotConfirmed(result.sessionId, result.sent, resource)
+            : strings.applyCreationFailed(
+                "failure" in result ? result.failure : "unknown",
+                resource,
+              ),
         });
         return;
       }
@@ -394,13 +397,13 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         await host.toast({
           kind: "error",
           persistent: true,
-          message: `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`,
+          message: strings.applyUnexpectedWorktree(result.sessionId, resource),
         });
         return;
       }
       await host.toast({
         kind: result.linked === false ? "info" : "success",
-        message: `Apply submitted in session ${result.sessionId}.${result.linked === false ? " Its workflow reference could not be saved." : ""}`,
+        message: strings.applySubmitted(result.sessionId, result.linked === false),
       });
       if (current()) await host.openSession(result.sessionId);
     } catch (caught) {
@@ -409,12 +412,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         kind: "error",
         persistent: dispatched,
         message: knownSession
-          ? `Apply session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.`
+          ? strings.applySessionNotOpened(knownSession)
           : dispatched
-            ? `Apply launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}`
+            ? strings.applyUncertain(caught instanceof Error ? caught.message : "")
             : caught instanceof Error
               ? caught.message
-              : "Worktree inspection failed. No creation was requested.",
+              : strings.worktreeInspectionFailed,
       });
     } finally {
       worktreePending.delete(key);
@@ -647,20 +650,19 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       if (result.sessionId && result.sent === "sent") {
         await host.toast({
           kind: result.linked !== false ? "success" : "info",
-          message:
-            result.linked !== false
-              ? `Archive prompt submitted in session ${result.sessionId}. Use refresh to see updates.`
-              : `Archive prompt submitted in session ${result.sessionId}, but its workflow reference could not be saved.`,
+          message: strings.archiveSubmitted(result.sessionId, result.linked !== false),
         });
       } else {
         const reason =
-          result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
+          result.sent === "no-model"
+            ? strings.archiveNoModel
+            : strings.archiveSubmission(result.sent);
         await host.toast({
           kind: "error",
           persistent: true,
           message: result.sessionId
-            ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}`
-            : "The archive session could not be created. Inspect sessions before starting again.",
+            ? strings.archiveNotSubmitted(result.sessionId, reason, result.linked !== false)
+            : strings.archiveSessionFailed,
         });
       }
     } catch (caught) {
@@ -674,8 +676,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         kind: "error",
         persistent: !knownRefusal,
         message: knownRefusal
-          ? `Archive launch failed: ${caught.message}`
-          : "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically.",
+          ? strings.archiveLaunchFailed(caught.message)
+          : strings.archiveUncertain,
       });
     } finally {
       archivePending = false;
@@ -724,9 +726,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       resources.invalidateChange(attempt.scope, attempt.name);
       render();
       loadBoard(true, true);
-      queueMicrotask(() =>
-        appRoot.querySelector<HTMLInputElement>('input[aria-label="Search changes"]')?.focus(),
-      );
+      queueMicrotask(() => appRoot.querySelector<HTMLInputElement>(".board-search input")?.focus());
     },
   });
   const detailView = mountDetailView(detailRoot, {
@@ -743,7 +743,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           });
           return;
         }
-        await host.toast({ kind: "success", message: "Change name copied" });
+        await host.toast({ kind: "success", message: strings.changeNameCopied });
       })().catch(() => {});
     },
     openUrl: (url) => {
@@ -773,9 +773,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         const opener = [...appRoot.querySelectorAll<HTMLButtonElement>(".card-main")].find(
           (button) => button.textContent === name,
         );
-        (
-          opener ?? appRoot.querySelector<HTMLInputElement>('input[aria-label="Search changes"]')
-        )?.focus();
+        (opener ?? appRoot.querySelector<HTMLInputElement>(".board-search input"))?.focus();
       });
     },
     selectArtifact,
