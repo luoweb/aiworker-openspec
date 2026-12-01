@@ -1,14 +1,14 @@
-import { HostRequestError, type HostClient } from "@openchamber/sdk";
+import { HostRequestError, type HostClient } from "@aiworker/sdk";
 import { deriveChange, type DerivedChange } from "../model.js";
 import { documentKey, type Task } from "../contracts.js";
 import { createClient, ServiceRequestError, type Scope } from "./client.js";
+import { serviceErrorText, strings } from "./i18n.js";
 import { createResources, type ReadState } from "./resources.js";
 import { mountBoardView } from "./board-view.js";
 import { mountDetailView, taskArtifact } from "./detail-view.js";
 import { mountCreateDialog } from "./create-dialog.js";
 import { mountDeleteDialog } from "./delete-dialog.js";
 import { mountArchiveDialog } from "./archive-dialog.js";
-import { archiveAllPrompt } from "./archive-prompt.js";
 import { inspectWorktreeDestination } from "./worktree.js";
 
 export function mountController(host: HostClient, appRoot: HTMLElement): () => void {
@@ -84,7 +84,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     const retainedSearch = search;
     invalidate();
     search = retainedSearch;
-    errorMessage = "Planning target changed. Refresh to establish the new scope.";
+    errorMessage = strings.planningTargetChanged;
     render();
   }
 
@@ -143,7 +143,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           !listed.has(pendingInspection.name)
         ) {
           pendingInspection = null;
-          errorMessage = "The observed change is no longer available for inspection.";
+          errorMessage = strings.changeNotAvailableInspect;
         }
         for (const change of changes)
           if (!listed.has(change.id)) resources.invalidateChange(current, change.id);
@@ -219,7 +219,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
               ...failures.filter((item) => item.id !== entry.id),
               {
                 id: entry.id,
-                error: caught instanceof Error ? caught.message : "Change could not be read.",
+                error:
+                  caught instanceof ServiceRequestError
+                    ? serviceErrorText(caught.code, caught.message)
+                    : caught instanceof Error
+                      ? caught.message
+                      : strings.changeCouldNotRead,
               },
             ];
             if (changes.some((item) => item.id === entry.id)) staleIds.add(entry.id);
@@ -249,7 +254,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         }
         pendingSummaries = 0;
         staleIds = new Set(changes.map((change) => change.id));
-        errorMessage = caught instanceof Error ? caught.message : "The board could not be loaded.";
+        errorMessage =
+          caught instanceof ServiceRequestError
+            ? serviceErrorText(caught.code, caught.message)
+            : caught instanceof Error
+              ? caught.message
+              : strings.boardCouldNotLoad;
       } finally {
         if (
           epoch === startingEpoch &&
@@ -269,22 +279,19 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   }
 
   function actionPrompt(change: DerivedChange, intent: "primary" | "verify" | "explore"): string {
-    const target = `OpenSpec change "${change.id}"`;
-    const goal = change.goal?.trim() ? `\nGoal: ${change.goal}` : "";
-    if (intent === "explore")
-      return `Use your skill tool to load and invoke the openspec-explore skill for ${target}.${goal}\n\nInvestigate the goal, relevant code, options and trade-offs for ${target}. Discuss findings without file changes or implementation. If no goal is recorded, inspect existing context and ask the user to clarify it if necessary; do not invent a goal.`;
-    if (change.stage === "planning")
-      return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}\n\nInspect ${target}'s status and current metadata. Preserve existing decisions and any recorded goal; only if current metadata has no goal, establish and record a concise goal from existing change context. Ask the user for clarification if the goal is unclear. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`;
+    const target = strings.promptTarget(change.id);
+    const goal = change.goal?.trim() ? strings.promptGoal(change.goal) : "";
+    if (intent === "explore") return strings.promptExplore(target, goal);
+    if (change.stage === "planning") return strings.promptPropose(target, goal);
     if (change.stage === "ready" || change.stage === "progress") {
       const progress =
         change.stage === "progress"
-          ? `\n${change.completedTasks} of ${change.totalTasks} tasks complete. Pick up where implementation left off and complete the remaining tasks.`
+          ? strings.promptApplyProgress(change.completedTasks, change.totalTasks)
           : "";
-      return `Use your skill tool to load and invoke the openspec-apply-change skill for ${target}.${progress}\n\nComplete all remaining tasks in ${target}, then verify the implementation against its change artefacts. Resolve any issues found and verify again until all tasks are complete and verification passes. If blocked, report the blocker rather than marking unfinished work complete.`;
+      return strings.promptApply(target, goal, progress);
     }
-    if (intent === "verify")
-      return `Use your skill tool to load and invoke the openspec-verify-change skill for ${target}.`;
-    return `Use your skill tool to load and invoke the openspec-archive-change skill for ${target}.`;
+    if (intent === "verify") return strings.promptVerify(target);
+    return strings.promptArchive(target);
   }
 
   async function preparePrompt(
@@ -318,16 +325,13 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       if (scope !== captured || epoch !== originatingEpoch || sessionId !== expectedSession) return;
       await host.toast({
         kind: "success",
-        message: "Workflow prompt prepared in the open composer.",
+        message: strings.promptPrepared,
       });
     } catch (caught) {
       if (scope !== captured || epoch !== originatingEpoch || sessionId !== expectedSession) return;
       await host.toast({
         kind: "error",
-        message:
-          caught instanceof HostRequestError
-            ? caught.message
-            : "The workflow prompt could not be prepared.",
+        message: caught instanceof HostRequestError ? caught.message : strings.promptFailed,
       });
     }
   }
@@ -609,7 +613,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     } catch (caught) {
       await host.toast({
         kind: "error",
-        message: caught instanceof HostRequestError ? caught.message : "Cannot open quickstart",
+        message: caught instanceof HostRequestError ? caught.message : strings.cannotOpenQuickstart,
       });
     }
   }
@@ -634,10 +638,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       const result = await host.startSession({
         providerId: "openspec-board",
         id: "archive-all",
-        title: "Archive completed OpenSpec changes",
+        title: strings.archiveSessionTitle,
         url: "https://openspec.dev/docs/quickstart",
         navigation: "preserve",
-        text: archiveAllPrompt,
+        text: strings.archiveAllPrompt,
       });
       if (!current()) return;
       if (result.sessionId && result.sent === "sent") {
@@ -735,8 +739,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         } catch (caught) {
           await host.toast({
             kind: "error",
-            message:
-              caught instanceof HostRequestError ? caught.message : "Could not copy change name",
+            message: caught instanceof HostRequestError ? caught.message : strings.couldNotCopyName,
           });
           return;
         }
@@ -749,8 +752,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         .catch(async (caught: unknown) => {
           await host.toast({
             kind: "error",
-            message:
-              caught instanceof HostRequestError ? caught.message : "Cannot open document link",
+            message: caught instanceof HostRequestError ? caught.message : strings.cannotOpenLink,
           });
         })
         .catch(() => {});

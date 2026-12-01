@@ -1,6 +1,7 @@
-import { mountButton, mountMenu } from "@openchamber/sdk/ui";
+import { mountButton, mountMenu } from "@aiworker/sdk/ui";
 import type { Stage } from "../model.js";
 import { workflowLabel } from "./workflow.js";
+import { strings } from "./i18n.js";
 
 export type PrimaryIntent = "primary" | "worktree";
 type State = {
@@ -18,12 +19,12 @@ export function mountPrimaryAction(root: HTMLElement) {
   let state: State | null = null;
   let opened: State | null = null;
   const button = mountButton(buttonRoot, {
-    label: "propose",
+    label: strings.actionPropose,
     size: "sm",
     onClick: () => state?.action("primary"),
   });
   const menu = mountMenu(menuRoot, {
-    label: "apply",
+    label: strings.actionApply,
     size: "sm",
     variant: "default",
     items: [],
@@ -55,9 +56,18 @@ export function mountPrimaryAction(root: HTMLElement) {
       menuRoot.hidden = !apply;
       button.update({ label: workflowLabel(next.stage), disabled: next.disabled });
       menu.update({
+        label: strings.actionApply,
         items: [
-          { id: "current", label: "Prepare in current chat", disabled: next.disabled },
-          { id: "worktree", label: "Run in new worktree", disabled: next.disabled || next.pending },
+          {
+            id: "current",
+            label: strings.prepareInCurrentChat,
+            disabled: next.disabled,
+          },
+          {
+            id: "worktree",
+            label: strings.runInNewWorktree,
+            disabled: next.disabled || next.pending,
+          },
         ],
       });
       trigger.disabled = next.disabled;

@@ -8687,8 +8687,8 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
 }
 
 // src/service.ts
-var port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
-var token = process.env.OPENCHAMBER_SERVICE_TOKEN;
+var port = Number(process.env.AIWORKER_SERVICE_PORT ?? process.env.OPENCHAMBER_SERVICE_PORT);
+var token = process.env.AIWORKER_SERVICE_TOKEN ?? process.env.OPENCHAMBER_SERVICE_TOKEN;
 if (token && Number.isSafeInteger(port) && port > 0)
   createOpenSpecService(token).listen(port, "127.0.0.1");
 // Annotate the CommonJS export names for ESM import in node:

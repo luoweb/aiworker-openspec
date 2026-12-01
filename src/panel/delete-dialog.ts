@@ -1,6 +1,7 @@
-import { mountButton } from "@openchamber/sdk/ui";
+import { mountButton } from "@aiworker/sdk/ui";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { addButtonIcon } from "./button-icon.js";
+import { strings } from "./i18n.js";
 
 type Target = { scope: Scope; epoch: number; selection: number; name: string };
 
@@ -51,7 +52,7 @@ export function mountDeleteDialog(
     message.textContent = "";
   }
   const cancel = mountButton(cancelRoot, {
-    label: "cancel",
+    label: strings.cancel,
     variant: "secondary",
     size: "sm",
     onClick: () => {
@@ -59,7 +60,7 @@ export function mountDeleteDialog(
     },
   });
   const retry = mountButton(retryRoot, {
-    label: "Retry read",
+    label: strings.retryRead,
     variant: "secondary",
     size: "sm",
     onClick: () => {
@@ -67,7 +68,7 @@ export function mountDeleteDialog(
     },
   });
   const confirm = mountButton(deleteRoot, {
-    label: "delete",
+    label: strings.delete,
     variant: "destructive",
     size: "sm",
     onClick: () => {
@@ -84,9 +85,14 @@ export function mountDeleteDialog(
     deleteRoot.hidden = mode !== "confirming" && mode !== "deleting";
     cancel.update({
       disabled: mode === "deleting" || mode === "reconciling" || mode === "unresolved",
-      label: mode === "present" ? "Close" : "cancel",
+      label: mode === "present" ? strings.close : strings.cancel,
     });
-    confirm.update({ disabled: mode !== "confirming", loading: mode === "deleting" });
+    retry.update({ label: strings.retryRead });
+    confirm.update({
+      label: strings.delete,
+      disabled: mode !== "confirming",
+      loading: mode === "deleting",
+    });
   }
   dialog.addEventListener("cancel", (event) => {
     if (mode === "deleting" || mode === "reconciling" || mode === "unresolved")
@@ -102,7 +108,7 @@ export function mountDeleteDialog(
   async function reconcile(attempt: Target) {
     if (matches(attempt) && target === attempt) {
       mode = "reconciling";
-      message.textContent = "Checking the original project for this change…";
+      message.textContent = strings.checkingOriginal;
       display();
     }
     try {
@@ -118,16 +124,14 @@ export function mountDeleteDialog(
         callbacks.removed(attempt);
       } else {
         mode = "present";
-        message.textContent =
-          "Removal was not confirmed. The change is still listed. Close and confirm again before another attempt.";
+        message.textContent = strings.removalNotConfirmed;
         display();
       }
     } catch {
       if (disposed || !matches(attempt) || target !== attempt) return;
       unresolved.add(key(attempt));
       mode = "unresolved";
-      message.textContent =
-        "Deletion outcome is unresolved. Retry the read of the original project before another attempt.";
+      message.textContent = strings.deletionUnresolved;
       display();
     }
   }
@@ -163,12 +167,9 @@ export function mountDeleteDialog(
       if (dialog.open || disposed || !matches(attempt)) return;
       target = attempt;
       mode = unresolved.has(key(attempt)) ? "unresolved" : "confirming";
-      heading.textContent = `Delete ${attempt.name}?`;
-      description.textContent = `Permanently remove the planning folder for ${attempt.name}? This does not undo implementation or delete main specifications.`;
-      message.textContent =
-        mode === "unresolved"
-          ? "Deletion outcome is unresolved. Retry the read of the original project before another attempt."
-          : "";
+      heading.textContent = strings.deleteTitle(attempt.name);
+      description.textContent = strings.deleteDescription(attempt.name);
+      message.textContent = mode === "unresolved" ? strings.deletionUnresolved : "";
       display();
       dialog.showModal();
       cancelRoot.querySelector("button")?.focus();

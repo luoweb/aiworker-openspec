@@ -1,4 +1,4 @@
-import type { HostClient } from "@openchamber/sdk";
+import type { HostClient } from "@aiworker/sdk";
 import {
   decodeTaskResponse,
   decodeListing,
@@ -7,6 +7,7 @@ import {
   type ListingEntry,
 } from "../contracts.js";
 import type { ChangeSummary } from "../model.js";
+import { strings } from "./i18n.js";
 
 export class ServiceRequestError extends Error {
   constructor(
@@ -22,10 +23,7 @@ export type Listing = Scope & { changes: ListingEntry[] };
 export type Scope = { directory: string; root: string; planning: string };
 
 function invalid(): ServiceRequestError {
-  return new ServiceRequestError(
-    "BAD_SERVICE_DATA",
-    "The local OpenSpec service returned invalid data.",
-  );
+  return new ServiceRequestError("BAD_SERVICE_DATA", strings.invalidServiceData);
 }
 
 export function createClient(host: HostClient) {
@@ -83,9 +81,9 @@ export function createClient(host: HostClient) {
       });
       const listing = decode(value, decodeListing);
       if (listing.directory !== directory || (expectedRoot && listing.root !== expectedRoot))
-        throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+        throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
       if (expectedPlanning && listing.planning !== expectedPlanning)
-        throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+        throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
       return listing;
     },
     summaries: async (
@@ -103,16 +101,16 @@ export function createClient(host: HostClient) {
         decodeSummaries,
       );
       if (value.root !== scope.root)
-        throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+        throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
       if (value.planning !== scope.planning)
-        throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+        throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
       const byId = new Map(value.changes.map((item) => [item.id, item]));
       return entries.map((entry) => {
         const item = byId.get(entry.id);
         if (!item)
           return {
             id: entry.id,
-            error: new ServiceRequestError("CHANGE_UNAVAILABLE", "Change is no longer listed."),
+            error: new ServiceRequestError("CHANGE_UNAVAILABLE", strings.changeNoLongerListed),
           };
         if ("error" in item)
           return {

@@ -1,6 +1,7 @@
-import { mountButton, mountProgress, mountSearchField } from "@openchamber/sdk/ui";
+import { mountButton, mountProgress, mountSearchField } from "@aiworker/sdk/ui";
 import type { DerivedChange } from "../model.js";
-import { stages } from "./workflow.js";
+import { stageLabel, stages } from "./workflow.js";
+import { languageTag, strings } from "./i18n.js";
 import { mountPrimaryAction } from "./primary-action.js";
 import { mountHelpButton } from "./help-button.js";
 import { addButtonIcon } from "./button-icon.js";
@@ -54,7 +55,7 @@ export function mountBoardView(
   headingActions.className = "heading-actions";
   const newChangeRoot = document.createElement("span");
   const newChange = mountButton(newChangeRoot, {
-    label: "new change",
+    label: strings.newChange,
     variant: "default",
     size: "sm",
     disabled: true,
@@ -63,7 +64,7 @@ export function mountBoardView(
   addButtonIcon(newChangeRoot, "create");
   const archiveRoot = document.createElement("span");
   const archive = mountButton(archiveRoot, {
-    label: "archive all",
+    label: strings.archiveAll,
     variant: "secondary",
     size: "sm",
     disabled: true,
@@ -79,7 +80,7 @@ export function mountBoardView(
   const refreshRoot = document.createElement("span");
   refreshRoot.className = "refresh-control";
   const refresh = mountButton(refreshRoot, {
-    label: "refresh",
+    label: strings.refresh,
     variant: "ghost",
     size: "sm",
     onClick: callbacks.retry,
@@ -93,8 +94,8 @@ export function mountBoardView(
   let searchValue = "";
   const search = mountSearchField(searchRoot, {
     value: "",
-    placeholder: "Search changes",
-    label: "Search changes",
+    placeholder: strings.searchChanges,
+    label: strings.searchChanges,
     onChange: (value) => {
       searchValue = value;
       callbacks.search(value);
@@ -161,21 +162,21 @@ export function mountBoardView(
       const progressLabel = document.createElement("p");
       progressLabel.className = "progress-label";
       const progressRoot = document.createElement("div");
-      const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
+      const progress = mountProgress(progressRoot, { value: 0, label: strings.taskCompletion });
       const actionRoot = document.createElement("span");
       actionRoot.className = "card-actions";
       const id = item.change.id;
       const action = mountPrimaryAction(actionRoot);
       const exploreRoot = document.createElement("span");
       const explore = mountButton(exploreRoot, {
-        label: "explore",
+        label: strings.explore,
         variant: "secondary",
         size: "sm",
         onClick: () => cards.get(id)?.current.action("explore"),
       });
       const verifyRoot = document.createElement("span");
       const verify = mountButton(verifyRoot, {
-        label: "verify",
+        label: strings.verify,
         variant: "secondary",
         size: "sm",
         onClick: () => cards.get(id)?.current.action("verify"),
@@ -208,12 +209,16 @@ export function mountBoardView(
     const change = item.change;
     if (entry.title.textContent !== change.id) entry.title.textContent = change.id;
     entry.areas.update(change.affectedAreas);
-    const label = `${change.completedArtifacts} of ${change.totalArtifacts} artefacts${change.totalTasks === 0 ? " · No tasks yet" : ""}`;
+    const label = strings.artefactsLabel(
+      change.completedArtifacts,
+      change.totalArtifacts,
+      change.totalTasks === 0,
+    );
     if (entry.progressLabel.textContent !== label) entry.progressLabel.textContent = label;
     entry.progressRoot.hidden = !change.totalTasks;
     entry.progress.update({
       value: change.totalTasks ? Math.round((100 * change.completedTasks) / change.totalTasks) : 0,
-      label: `${change.completedTasks} of ${change.totalTasks} tasks complete`,
+      label: strings.tasksComplete(change.completedTasks, change.totalTasks),
     });
     entry.action.update({
       id: change.id,
@@ -222,14 +227,13 @@ export function mountBoardView(
       pending: item.pending,
       action: item.action,
     });
-    entry.explore.update({ disabled: item.unavailable });
+    entry.explore.update({ label: strings.explore, disabled: item.unavailable });
     entry.exploreRoot.hidden = change.stage !== "planning";
     entry.verifyRoot.hidden = change.stage !== "complete";
-    entry.verify.update({ disabled: item.unavailable });
+    entry.verify.update({ label: strings.verify, disabled: item.unavailable });
     entry.status.hidden = !item.stale && !item.unavailable;
-    if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
-    else if (item.stale)
-      entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
+    if (item.unavailable) entry.status.textContent = strings.changeUnavailableCard(change.id);
+    else if (item.stale) entry.status.textContent = strings.changeStaleCard(change.id);
     return entry.node;
   }
   return {
@@ -238,16 +242,32 @@ export function mountBoardView(
     },
     update(state: BoardState) {
       project.textContent =
-        state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
-      newChange.update({ disabled: !state.canCreate });
-      archive.update({ disabled: !state.canArchive, loading: state.archivePending });
-      if (searchValue !== state.search) {
-        searchValue = state.search;
-        search.update({ value: searchValue });
-      }
-      tally.textContent = `${state.listedCount} changes · ${state.completedTasks} of ${state.totalTasks} tasks complete`;
-      refresh.update({ disabled: !state.directory, loading: state.loading });
+        state.directory?.split("/").filter(Boolean).at(-1) ?? strings.noProjectSelected;
+      newChange.update({ label: strings.newChange, disabled: !state.canCreate });
+      archive.update({
+        label: strings.archiveAll,
+        disabled: !state.canArchive,
+        loading: state.archivePending,
+      });
+      searchValue = state.search;
+      search.update({
+        label: strings.searchChanges,
+        placeholder: strings.searchChanges,
+        value: searchValue,
+      });
+      tally.textContent = strings.boardTally(
+        state.listedCount,
+        state.completedTasks,
+        state.totalTasks,
+      );
+      refresh.update({
+        label: strings.refresh,
+        disabled: !state.directory,
+        loading: state.loading,
+      });
+      help.update();
       const nextNoticeSignature = JSON.stringify([
+        languageTag,
         !!state.directory,
         state.error,
         state.failures.map(({ id }) => id),
@@ -260,8 +280,7 @@ export function mountBoardView(
         if (!state.directory) {
           const notice = document.createElement("p");
           notice.className = "notice";
-          notice.textContent =
-            "Select an OpenChamber project or worktree to view its OpenSpec changes.";
+          notice.textContent = strings.selectProjectNotice;
           notices.append(notice);
         }
         if (state.error) {
@@ -270,16 +289,18 @@ export function mountBoardView(
           const message = document.createElement("span");
           message.textContent = state.error;
           notice.append(message);
-          addAction(notice, "Retry");
+          addAction(notice, strings.retry);
           notices.append(notice);
         }
         if (state.failures.length) {
           const notice = document.createElement("div");
           notice.className = "notice";
           const message = document.createElement("span");
-          message.textContent = `${state.failures.map(({ id }) => id).join(", ")} could not be read. Refresh to try again.`;
+          message.textContent = strings.changesUnreadable(
+            state.failures.map(({ id }) => id).join(", "),
+          );
           notice.append(message);
-          addAction(notice, "Retry");
+          addAction(notice, strings.retry);
           notices.append(notice);
         }
       }
@@ -308,7 +329,7 @@ export function mountBoardView(
               `${change.id} ${change.goal ?? ""}`.toLocaleLowerCase().includes(query),
           )
           .sort((a, b) => (a.change.id < b.change.id ? -1 : a.change.id > b.change.id ? 1 : 0));
-        label.textContent = `${stage.label} ${matching.length}`;
+        label.textContent = `${stageLabel(stage.id)} ${matching.length}`;
         for (const child of [...grid.children]) {
           if (
             child !== empty &&
@@ -318,10 +339,10 @@ export function mountBoardView(
         }
         empty.textContent =
           state.loading && !state.settled && state.pendingSummaries
-            ? "Loading…"
+            ? strings.loading
             : query
-              ? "No matching changes"
-              : "No changes here";
+              ? strings.noMatchingChanges
+              : strings.noChangesHere;
         if (!matching.length) {
           if (empty.parentElement !== grid) grid.append(empty);
         } else empty.remove();

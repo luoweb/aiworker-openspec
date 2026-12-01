@@ -1,10 +1,11 @@
-import { mountBadge, mountButton, mountTabs } from "@openchamber/sdk/ui";
+import { mountBadge, mountButton, mountTabs } from "@aiworker/sdk/ui";
 import { documentKey, type DocumentDescriptor, type Task } from "../contracts.js";
 import type { DerivedChange } from "../model.js";
 import type { ReadState } from "./resources.js";
 import { mountDocumentView } from "./document-view.js";
 import { mountTasksView } from "./tasks-view.js";
 import { stageLabel } from "./workflow.js";
+import { strings } from "./i18n.js";
 import { mountPrimaryAction, type PrimaryIntent } from "./primary-action.js";
 import { addButtonIcon } from "./button-icon.js";
 import { mountAreaBadges } from "./area-badges.js";
@@ -29,17 +30,18 @@ const tones = {
   progress: "primary",
   complete: "success",
 } as const;
-const artifactLabels: Record<string, string> = {
-  proposal: "Proposal",
-  specs: "Specs",
-  design: "Design",
-  tasks: "Tasks",
+const artifactLabels: Record<string, () => string> = {
+  proposal: () => strings.artefactProposal,
+  specs: () => strings.artefactSpecs,
+  design: () => strings.artefactDesign,
+  tasks: () => strings.artefactTasks,
 };
+const artifactLabel = (id: string) => artifactLabels[id]?.() ?? id;
 const readiness = {
-  done: "Written",
-  ready: "Ready to write",
-  blocked: "Blocked",
-  skipped: "Skipped",
+  done: () => strings.readinessWritten,
+  ready: () => strings.readinessReady,
+  blocked: () => strings.readinessBlocked,
+  skipped: () => strings.readinessSkipped,
 } as const;
 const tabId = (id: string) => `artifact:${id}`;
 const fallbackId = "tasks:fallback";
@@ -95,8 +97,8 @@ export function mountDetailView(
   path.setAttribute("stroke-linejoin", "round");
   chevron.append(path);
   backButton.prepend(chevron);
-  backButton.setAttribute("aria-label", "Back to changes");
-  backButton.title = "Back to changes";
+  backButton.setAttribute("aria-label", strings.backToChanges);
+  backButton.title = strings.backToChanges;
   const title = document.createElement("h1");
   title.id = "change-detail-title";
   shell.setAttribute("aria-labelledby", title.id);
@@ -113,8 +115,8 @@ export function mountDetailView(
     onClick: callbacks.copyName,
   });
   const copyButton = copyRoot.querySelector("button")!;
-  copyButton.setAttribute("aria-label", "Copy change name");
-  copyButton.title = "Copy change name";
+  copyButton.setAttribute("aria-label", strings.copyChangeName);
+  copyButton.title = strings.copyChangeName;
   addButtonIcon(copyRoot, "copy");
   nameGroup.append(title, copyRoot);
   titleGroup.append(nameGroup);
@@ -125,7 +127,7 @@ export function mountDetailView(
   const refreshRoot = document.createElement("span");
   refreshRoot.className = "refresh-control";
   const refresh = mountButton(refreshRoot, {
-    label: "refresh",
+    label: strings.refresh,
     variant: "ghost",
     size: "sm",
     onClick: callbacks.refresh,
@@ -134,24 +136,24 @@ export function mountDetailView(
   const deleteRoot = document.createElement("span");
   deleteRoot.className = "detail-delete";
   const deleteAction = mountButton(deleteRoot, {
-    label: "delete",
+    label: strings.delete,
     variant: "destructive",
     size: "sm",
     onClick: callbacks.delete,
   });
   const deleteButton = deleteRoot.querySelector("button")!;
-  deleteButton.setAttribute("aria-label", "Delete change");
-  deleteButton.title = "Delete change";
+  deleteButton.setAttribute("aria-label", strings.deleteChange);
+  deleteButton.title = strings.deleteChange;
   addButtonIcon(deleteRoot, "delete");
   headingActions.append(refreshRoot, deleteRoot);
   const goal = document.createElement("p");
   goal.className = "goal";
   goal.setAttribute("role", "region");
-  goal.setAttribute("aria-label", "Recorded objective");
+  goal.setAttribute("aria-label", strings.recordedObjective);
   goal.tabIndex = 0;
   const stage = document.createElement("div");
   stage.className = "stage-label";
-  const stageBadge = mountBadge(stage, { label: "Planning", tone: "neutral" });
+  const stageBadge = mountBadge(stage, { label: strings.stagePlanning, tone: "neutral" });
   titleRow.append(stage);
   const unavailable = document.createElement("p");
   unavailable.className = "notice error detail-issue";
@@ -160,7 +162,7 @@ export function mountDetailView(
   const refreshMessage = document.createElement("span");
   const retryRoot = document.createElement("span");
   const retry = mountButton(retryRoot, {
-    label: "Retry",
+    label: strings.retry,
     variant: "secondary",
     size: "sm",
     onClick: callbacks.refresh,
@@ -168,7 +170,7 @@ export function mountDetailView(
   refreshIssue.append(refreshMessage, retryRoot);
   const tabs = document.createElement("nav");
   tabs.className = "artifact-tabs";
-  tabs.setAttribute("aria-label", "Planning artefacts");
+  tabs.setAttribute("aria-label", strings.planningArtefacts);
   const toolbar = document.createElement("div");
   toolbar.className = "detail-toolbar";
   toolbar.append(tabs, headingActions);
@@ -190,14 +192,14 @@ export function mountDetailView(
   const action = mountPrimaryAction(actionRoot);
   const verifyRoot = document.createElement("span");
   const verify = mountButton(verifyRoot, {
-    label: "verify",
+    label: strings.verify,
     variant: "secondary",
     size: "sm",
     onClick: () => callbacks.action("verify"),
   });
   const exploreRoot = document.createElement("span");
   const explore = mountButton(exploreRoot, {
-    label: "explore",
+    label: strings.explore,
     variant: "secondary",
     size: "sm",
     onClick: () => callbacks.action("explore"),
@@ -218,7 +220,7 @@ export function mountDetailView(
       else if (id.startsWith("artifact:")) callbacks.selectArtifact(id.slice("artifact:".length));
     },
   });
-  tabs.querySelector("[role=tablist]")?.setAttribute("aria-label", "Planning artefacts");
+  tabs.querySelector("[role=tablist]")?.setAttribute("aria-label", strings.planningArtefacts);
   const files = new Map<
     string,
     { node: HTMLDetailsElement; view: ReturnType<typeof mountDocumentView> }
@@ -274,19 +276,26 @@ export function mountDetailView(
       }
       title.textContent = state.change.id;
       areas.update(state.change.affectedAreas);
-      goal.textContent = state.change.goal ?? "Goal unavailable";
+      backButton.setAttribute("aria-label", strings.backToChanges);
+      backButton.title = strings.backToChanges;
+      copyButton.setAttribute("aria-label", strings.copyChangeName);
+      copyButton.title = strings.copyChangeName;
+      deleteButton.setAttribute("aria-label", strings.deleteChange);
+      deleteButton.title = strings.deleteChange;
+      goal.setAttribute("aria-label", strings.recordedObjective);
+      tabs.setAttribute("aria-label", strings.planningArtefacts);
+      tabs.querySelector("[role=tablist]")?.setAttribute("aria-label", strings.planningArtefacts);
+      goal.textContent = state.change.goal ?? strings.goalUnavailable;
       stageBadge.update({
         label: stageLabel(state.change.stage),
         tone: tones[state.change.stage],
       });
       unavailable.hidden = !state.unavailable;
-      unavailable.textContent = state.unavailable
-        ? "This change is no longer available. Refresh or return to the board."
-        : "";
-      refresh.update({ loading: state.loading });
+      unavailable.textContent = state.unavailable ? strings.changeUnavailableDetail : "";
+      refresh.update({ label: strings.refresh, loading: state.loading });
       refreshMessage.textContent = state.refreshError ?? "";
       refreshIssue.hidden = !state.refreshError;
-      retry.update({ disabled: state.loading });
+      retry.update({ label: strings.retry, disabled: state.loading });
       action.update({
         id: state.change.id,
         stage: state.change.stage,
@@ -295,14 +304,14 @@ export function mountDetailView(
         action: state.primaryAction,
       });
       exploreRoot.hidden = state.change.stage !== "planning";
-      explore.update({ disabled: state.unavailable });
-      deleteAction.update({ disabled: state.unavailable });
+      explore.update({ label: strings.explore, disabled: state.unavailable });
+      deleteAction.update({ label: strings.delete, disabled: state.unavailable });
       verifyRoot.hidden = state.change.stage !== "complete";
-      verify.update({ disabled: state.unavailable });
+      verify.update({ label: strings.verify, disabled: state.unavailable });
       currentOwner = taskArtifact(state.change);
       const items = state.change.artifacts.map((item) => ({
         id: tabId(item.id),
-        label: artifactLabels[item.id] ?? item.id,
+        label: artifactLabel(item.id),
         count:
           item.id === "specs"
             ? (state.change.documents ?? []).filter((document) => document.artifactId === item.id)
@@ -312,7 +321,11 @@ export function mountDetailView(
               : undefined,
       }));
       if (!currentOwner)
-        items.push({ id: fallbackId, label: "Tasks", count: state.change.totalTasks });
+        items.push({
+          id: fallbackId,
+          label: strings.artefactTasks,
+          count: state.change.totalTasks,
+        });
       const activeId =
         state.activeView === "tasks"
           ? currentOwner
@@ -333,7 +346,7 @@ export function mountDetailView(
       tabs.querySelectorAll<HTMLElement>("[role=tab]").forEach((tab, index) => {
         const artifact = state.change.artifacts[index];
         if (!artifact) return;
-        const label = `${items[index].label} · ${readiness[artifact.status]}${items[index].count === undefined ? "" : ` ${items[index].count}`}`;
+        const label = `${items[index].label} · ${readiness[artifact.status]()}${items[index].count === undefined ? "" : ` ${items[index].count}`}`;
         if (tab.getAttribute("aria-label") !== label) tab.setAttribute("aria-label", label);
       });
       content.setAttribute(
@@ -353,13 +366,13 @@ export function mountDetailView(
         }) ?? [];
       const readinessMessage =
         selected?.status === "ready"
-          ? "Ready to write this artefact. Continue planning in chat."
+          ? strings.readinessReadyMessage
           : selected?.status === "blocked"
             ? unresolved.length
-              ? `Blocked until ${unresolved.join(", ")} is written or skipped.`
-              : "Blocked by planning prerequisites; their details are not available."
+              ? strings.readinessBlockedMessage(unresolved.join(", "))
+              : strings.readinessBlockedNoDetails
             : selected?.status === "skipped"
-              ? "This artefact was skipped."
+              ? strings.readinessSkippedMessage
               : "";
       documents.hidden = state.activeView === "tasks";
       tasks.hidden = state.activeView !== "tasks";
@@ -380,9 +393,7 @@ export function mountDetailView(
       readinessNote.textContent =
         state.activeView === "document" && !state.unavailable && !available.length
           ? readinessMessage ||
-            (state.selectedArtifact
-              ? "This artefact has no available documents yet."
-              : "This change has no available planning documents.")
+            (state.selectedArtifact ? strings.noDocumentsForArtefact : strings.noPlanningDocuments)
           : "";
       readinessNote.hidden = !!state.refreshError || !readinessNote.textContent;
       content.hidden = !!state.refreshError;
@@ -398,7 +409,8 @@ export function mountDetailView(
         const key = documentKey(descriptor.artifactId, descriptor.selector);
         const entry = file(descriptor);
         const status = entry.node.querySelector<HTMLElement>("summary .document-status");
-        if (status) status.textContent = state.files.get(key)?.error ? " · Read failed" : "";
+        if (status)
+          status.textContent = state.files.get(key)?.error ? strings.documentReadFailed : "";
         const current = state.files.get(key);
         entry.view.update({
           text: current?.value ?? "",
@@ -406,7 +418,7 @@ export function mountDetailView(
           hasContent: current?.value !== null && !!current,
           status:
             !state.unavailable && !current?.error && current?.value == null
-              ? "Loading document…"
+              ? strings.loadingDocument
               : null,
           error: state.unavailable ? null : (current?.error?.message ?? null),
           retry: () => callbacks.retryDocument(descriptor.artifactId, descriptor.selector),

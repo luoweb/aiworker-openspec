@@ -1,11 +1,13 @@
-import { connectHost } from "@openchamber/sdk";
-import { applyHostReady } from "@openchamber/sdk/ui";
+import { connectHost } from "@aiworker/sdk";
+import { applyHostReady } from "@aiworker/sdk/ui";
 import { mountController } from "./panel/controller.js";
+import { setLocale } from "./panel/i18n.js";
 
 const root = document.querySelector<HTMLElement>("#root");
 if (!root) throw new Error("Panel root is missing");
 const host = connectHost();
 const offTheme = host.onReady((ready) => {
+  setLocale(ready.locale);
   applyHostReady(ready, document.documentElement);
   document.documentElement.classList.add("oc-themed");
   root.style.visibility = "visible";

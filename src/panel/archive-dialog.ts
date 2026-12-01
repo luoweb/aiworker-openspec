@@ -1,4 +1,5 @@
-import { mountButton } from "@openchamber/sdk/ui";
+import { mountButton } from "@aiworker/sdk/ui";
+import { strings } from "./i18n.js";
 
 export function mountArchiveDialog(
   root: HTMLElement,
@@ -7,12 +8,11 @@ export function mountArchiveDialog(
   const dialog = document.createElement("dialog");
   const heading = document.createElement("h2");
   heading.id = "archive-all-title";
-  heading.textContent = "Archive all completed changes?";
+  heading.textContent = strings.archiveAllTitle;
   dialog.setAttribute("aria-labelledby", heading.id);
   const description = document.createElement("p");
   description.id = "archive-all-description";
-  description.textContent =
-    "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use refresh to see updates.";
+  description.textContent = strings.archiveAllDescription;
   dialog.setAttribute("aria-describedby", description.id);
   const actions = document.createElement("div");
   actions.className = "archive-actions";
@@ -27,7 +27,7 @@ export function mountArchiveDialog(
     opener = null;
   }
   const cancel = mountButton(cancelRoot, {
-    label: "cancel",
+    label: strings.cancel,
     variant: "secondary",
     size: "sm",
     onClick: close,

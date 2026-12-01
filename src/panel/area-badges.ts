@@ -1,4 +1,4 @@
-import { mountBadge } from "@openchamber/sdk/ui";
+import { mountBadge } from "@aiworker/sdk/ui";
 
 export function mountAreaBadges(parent: HTMLElement) {
   const group = document.createElement("div");

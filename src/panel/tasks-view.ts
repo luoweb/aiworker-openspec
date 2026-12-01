@@ -1,18 +1,19 @@
-import { mountButton, mountProgress } from "@openchamber/sdk/ui";
+import { mountButton, mountProgress } from "@aiworker/sdk/ui";
 import type { Task } from "../contracts.js";
 import type { ReadState } from "./resources.js";
+import { strings } from "./i18n.js";
 
 export function mountTasksView(root: HTMLElement, retryRead: () => void) {
   root.className = "tasks-view";
   const summary = document.createElement("p");
   summary.className = "content-status";
   const progressRoot = document.createElement("div");
-  const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
+  const progress = mountProgress(progressRoot, { value: 0, label: strings.taskCompletion });
   const issue = document.createElement("p");
   issue.className = "notice error";
   const retryRoot = document.createElement("span");
   const retry = mountButton(retryRoot, {
-    label: "Retry tasks",
+    label: strings.retryTasks,
     variant: "secondary",
     size: "sm",
     onClick: retryRead,
@@ -33,17 +34,20 @@ export function mountTasksView(root: HTMLElement, retryRead: () => void) {
         tasks.length || state?.error || !retryable
           ? ""
           : state?.pending
-            ? "Loading tasks…"
-            : emptyMessage || "No tasks tracked yet.";
+            ? strings.loadingTasks
+            : emptyMessage || strings.noTasksTracked;
       summary.hidden = !summary.textContent;
       progressRoot.hidden = !tasks.length;
       progress.update({
         value: tasks.length ? Math.round((completed / tasks.length) * 100) : 0,
-        label: tasks.length ? `${completed} of ${tasks.length} tasks complete` : "Task completion",
+        label: tasks.length
+          ? strings.tasksComplete(completed, tasks.length)
+          : strings.taskCompletion,
       });
       issue.textContent = retryable ? (state?.error?.message ?? "") : "";
       issue.hidden = !issue.textContent;
       retryRoot.hidden = !state?.error || !retryable;
+      retry.update({ label: strings.retryTasks });
       const ids = new Set(tasks.map((task) => task.id));
       for (const [id, row] of rows)
         if (!ids.has(id)) {
@@ -66,7 +70,7 @@ export function mountTasksView(root: HTMLElement, retryRead: () => void) {
         }
         item.row.classList.toggle("done", task.done);
         item.mark.textContent = task.done ? "✓" : "○";
-        item.mark.setAttribute("aria-label", task.done ? "Complete" : "Pending");
+        item.mark.setAttribute("aria-label", task.done ? strings.complete : strings.pending);
         item.label.textContent = task.description;
         if (list.children[index] !== item.row)
           list.insertBefore(item.row, list.children[index] ?? null);

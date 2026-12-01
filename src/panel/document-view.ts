@@ -1,5 +1,6 @@
-import { mountButton } from "@openchamber/sdk/ui";
+import { mountButton } from "@aiworker/sdk/ui";
 import { renderDocument } from "./document-renderer.js";
+import { strings } from "./i18n.js";
 
 export function mountDocumentView(
   root: HTMLElement,
@@ -38,7 +39,7 @@ export function mountDocumentView(
   const retryRoot = document.createElement("span");
   let onRetry = () => {};
   const retry = mountButton(retryRoot, {
-    label: "Retry document",
+    label: strings.retryDocument,
     variant: "secondary",
     size: "sm",
     onClick: () => onRetry(),
@@ -70,7 +71,7 @@ export function mountDocumentView(
           const pre = document.createElement("pre");
           pre.textContent = next.text;
           content.replaceChildren(pre);
-          presentationIssue.textContent = "Document rendering failed. Original source is shown.";
+          presentationIssue.textContent = strings.documentRenderingFailed;
           renderingFailed = true;
         }
         displayed = next.text;
@@ -84,7 +85,7 @@ export function mountDocumentView(
       issue.hidden = !next.error;
       retryRoot.hidden = !next.error;
       onRetry = next.retry;
-      retry.update({ disabled: !next.canRetry });
+      retry.update({ label: strings.retryDocument, disabled: !next.canRetry });
     },
     dispose() {
       content.removeEventListener("click", onLink);

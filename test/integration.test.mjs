@@ -90,15 +90,15 @@ for (const shared of [false, true])
       window.__requests = [];
       addEventListener("message", async (event) => {
         const message = event.data;
-        if (!message || message.channel !== "openchamber.sdk" || message.v !== 1) return;
-        const reply = (payload) => event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: true, payload }, "*");
-        if (message.type === "hello") { event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload: ready }, "*"); return; }
+        if (!message || message.channel !== "aiworker.sdk" || message.v !== 1) return;
+        const reply = (payload) => event.source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id, ok: true, payload }, "*");
+        if (message.type === "hello") { event.source.postMessage({ channel: "aiworker.sdk", v: 1, type: "ready", payload: ready }, "*"); return; }
         if (message.type === "service-request") {
           window.__requests.push({ path: message.payload.path, body: JSON.parse(message.payload.body) });
           try {
             const response = await fetch("/service" + message.payload.path, { method: "POST", headers: { "content-type": "application/json" }, body: message.payload.body });
             reply({ status: response.status, body: await response.text() });
-          } catch (error) { event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: false, error: { code: "NETWORK", message: String(error) } }, "*"); }
+          } catch (error) { event.source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id, ok: false, error: { code: "NETWORK", message: String(error) } }, "*"); }
           return;
         }
        if (message.type === "compose") { (window.__compositions ||= []).push(message.payload); window.__compose = message.payload; reply(); return; }

@@ -1,7 +1,8 @@
-import { mountButton, mountTextField } from "@openchamber/sdk/ui";
+import { mountButton, mountTextField } from "@aiworker/sdk/ui";
 import { isChangeName } from "../model.js";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { addButtonIcon } from "./button-icon.js";
+import { strings } from "./i18n.js";
 
 type Attempt = { scope: Scope; name: string; goal: string };
 type Mode =
@@ -25,7 +26,7 @@ export function mountCreateDialog(
   const heading = document.createElement("h2");
   heading.id = "new-change-title";
   dialog.setAttribute("aria-labelledby", heading.id);
-  heading.textContent = "New change";
+  heading.textContent = strings.newChangeTitle;
   const nameRoot = document.createElement("div");
   const goalRoot = document.createElement("div");
   let name = "";
@@ -37,7 +38,7 @@ export function mountCreateDialog(
   let generation = 0;
   let disposed = false;
   const nameField = mountTextField(nameRoot, {
-    label: "Change name",
+    label: strings.changeNameLabel,
     value: "",
     placeholder: "add-change-board",
     mono: true,
@@ -47,9 +48,9 @@ export function mountCreateDialog(
     },
   });
   const goalField = mountTextField(goalRoot, {
-    label: "Goal",
+    label: strings.goalLabel,
     value: "",
-    placeholder: "What should this change make possible?",
+    placeholder: strings.goalPlaceholder,
     multiline: true,
     rows: 4,
     onChange: (value) => {
@@ -67,26 +68,26 @@ export function mountCreateDialog(
   const inspectRoot = document.createElement("span");
   const forgetRoot = document.createElement("span");
   const dismiss = mountButton(cancelRoot, {
-    label: "cancel",
+    label: strings.cancel,
     variant: "secondary",
     size: "sm",
     onClick: () => dialog.close(),
   });
   const submit = mountButton(submitRoot, {
-    label: "create",
+    label: strings.create,
     variant: "default",
     size: "sm",
     onClick: () => void submitChange(),
   });
   addButtonIcon(submitRoot, "create");
   const retry = mountButton(retryRoot, {
-    label: "Retry read",
+    label: strings.retryRead,
     variant: "secondary",
     size: "sm",
     onClick: () => void reconcile(),
   });
   const inspect = mountButton(inspectRoot, {
-    label: "Inspect change",
+    label: strings.inspectChange,
     variant: "secondary",
     size: "sm",
     onClick: () => {
@@ -96,7 +97,7 @@ export function mountCreateDialog(
     },
   });
   const forget = mountButton(forgetRoot, {
-    label: "Dismiss attempt",
+    label: strings.dismissAttempt,
     variant: "ghost",
     size: "sm",
     onClick: () => {
@@ -109,7 +110,7 @@ export function mountCreateDialog(
         discardDraft();
         if (mode === "read-failed") {
           attempt = originalAttempt;
-          messageText = "Creation outcome is unknown. Retry the read before creating again.";
+          messageText = strings.creationUnknownRetry;
         } else mode = "editing";
         dialog.close();
         return;
@@ -154,19 +155,37 @@ export function mountCreateDialog(
     const origin = attempt?.scope ?? draftScope;
     const usable = origin ? sameContext(origin) : current !== null;
     const busy = mode === "submitting" || mode === "reconciling";
-    nameField.update({ disabled: busy || mode === "read-failed" || mode === "observed-existing" });
-    goalField.update({ disabled: busy || mode === "read-failed" || mode === "observed-existing" });
-    submit.update({ disabled: mode !== "editing" || !usable, loading: mode === "submitting" });
+    nameField.update({
+      label: strings.changeNameLabel,
+      disabled: busy || mode === "read-failed" || mode === "observed-existing",
+    });
+    goalField.update({
+      label: strings.goalLabel,
+      placeholder: strings.goalPlaceholder,
+      disabled: busy || mode === "read-failed" || mode === "observed-existing",
+    });
+    dismiss.update({ label: strings.cancel });
+    submit.update({
+      label: strings.create,
+      disabled: mode !== "editing" || !usable,
+      loading: mode === "submitting",
+    });
     retryRoot.hidden = mode !== "read-failed";
-    retry.update({ disabled: mode !== "read-failed", loading: mode === "reconciling" });
+    retry.update({
+      label: strings.retryRead,
+      disabled: mode !== "read-failed",
+      loading: mode === "reconciling",
+    });
     inspectRoot.hidden = mode !== "observed-existing";
-    inspect.update({ disabled: mode !== "observed-existing" || !usable });
+    inspect.update({
+      label: strings.inspectChange,
+      disabled: mode !== "observed-existing" || !usable,
+    });
     forgetRoot.hidden = !attempt || busy || (mode === "read-failed" && usable);
-    forget.update({ disabled: busy });
+    forget.update({ label: strings.dismissAttempt, disabled: busy });
+    heading.textContent = strings.newChangeTitle;
     const contextNotice =
-      origin && !usable
-        ? ` Return to ${origin.directory} (OpenSpec root ${origin.root}) to inspect or submit in the original project.`
-        : "";
+      origin && !usable ? strings.returnToOriginal(origin.directory, origin.root) : "";
     message.textContent = messageText + contextNotice;
     message.hidden = !message.textContent;
   }
@@ -175,7 +194,7 @@ export function mountCreateDialog(
     const original = attempt;
     const currentGeneration = ++generation;
     mode = "reconciling";
-    messageText = "Checking the original project for a matching change…";
+    messageText = strings.checkingMatchingChange;
     paint();
     try {
       const listing = await client.list(
@@ -186,17 +205,17 @@ export function mountCreateDialog(
       if (disposed || currentGeneration !== generation) return;
       if (listing.changes.some((entry) => entry.id === original.name)) {
         mode = "observed-existing";
-        messageText =
-          "Creation outcome is unknown. An existing change with this name was found for inspection.";
+        messageText = strings.existingChangeFound;
       } else {
         mode = "editing";
-        messageText =
-          "Creation outcome is unknown. The original project was refreshed; no matching change was found.";
+        messageText = strings.noMatchingChangeFound;
       }
     } catch (caught) {
       if (disposed || currentGeneration !== generation) return;
       mode = "read-failed";
-      messageText = `Creation outcome is unknown. ${caught instanceof Error ? caught.message : "The original project could not be read."} Retry the read before creating again.`;
+      messageText = strings.creationUnknownWithError(
+        caught instanceof Error ? caught.message : strings.originalProjectUnreadable,
+      );
     }
     paint();
   }
@@ -214,11 +233,11 @@ export function mountCreateDialog(
     const submittedName = name.trim();
     const submittedGoal = goal.trim();
     if (!isChangeName(submittedName)) {
-      nameField.update({ error: "Use lowercase letters or digits separated by single hyphens." });
+      nameField.update({ error: strings.invalidChangeName });
       return;
     }
     if (!submittedGoal) {
-      goalField.update({ error: "Goal is required." });
+      goalField.update({ error: strings.goalRequired });
       return;
     }
     attempt = { scope: current, name: submittedName, goal: submittedGoal };
@@ -231,7 +250,7 @@ export function mountCreateDialog(
       await client.create(original.scope, original.name, original.goal);
       if (disposed || currentGeneration !== generation) return;
       mode = "confirmed-success";
-      messageText = "Change created.";
+      messageText = strings.changeCreated;
       paint();
       if (sameContext(original.scope)) callbacks.created(original.scope);
       if (dialog.open) dialog.close();

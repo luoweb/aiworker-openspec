@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { parseManifestJson } from "@openchamber/sdk/schemas";
+import { parseManifestJson } from "@aiworker/sdk/schemas";
 import { createOpenSpecService, runOpenSpec } from "../service/main.js";
 import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
 const tempDirectory = await realpath(tmpdir());

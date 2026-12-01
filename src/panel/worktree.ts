@@ -1,4 +1,5 @@
-import type { HostClient } from "@openchamber/sdk";
+import type { HostClient } from "@aiworker/sdk";
+import { strings } from "./i18n.js";
 
 async function ready<T extends { state: "loading" | "ready" | "error" }>(
   read: () => Promise<T>,
@@ -6,10 +7,7 @@ async function ready<T extends { state: "loading" | "ready" | "error" }>(
 ): Promise<T> {
   const initial = await read();
   if (initial.state === "ready") return initial;
-  if (initial.state === "error")
-    throw new Error(
-      "Host workspace inspection failed. Inspect worktrees and sessions before trying again.",
-    );
+  if (initial.state === "error") throw new Error(strings.workspaceInspectionFailed);
   let off: (() => void) | undefined;
   let settled = false;
   let timer: ReturnType<typeof setTimeout>;
@@ -17,13 +15,13 @@ async function ready<T extends { state: "loading" | "ready" | "error" }>(
     return await new Promise<T>((resolve, reject) => {
       timer = setTimeout(() => {
         settled = true;
-        reject(new Error("Host workspace inspection timed out. No creation was requested."));
+        reject(new Error(strings.workspaceInspectionTimedOut));
       }, 20_000);
       void subscribe((value) => {
         if (value.state === "loading") return;
         settled = true;
         if (value.state === "ready") resolve(value);
-        else reject(new Error("Host workspace inspection failed."));
+        else reject(new Error(strings.workspaceInspectionError));
       }).then((unsubscribe) => {
         off = unsubscribe;
         if (settled) off();
@@ -62,10 +60,7 @@ export async function inspectWorktreeDestination(
         .map(({ project }) => project),
     );
   }
-  if (owners.length !== 1)
-    throw new Error(
-      "Cannot identify the originating registered project. No worktree was requested.",
-    );
+  if (owners.length !== 1) throw new Error(strings.cannotIdentifyProject);
   const project = owners[0]!;
   const [trees, sessions] = await Promise.all([
     ready(
@@ -78,14 +73,14 @@ export async function inspectWorktreeDestination(
     ),
   ]);
   if (sessions.coverage.some((item) => item.state !== "ready"))
-    throw new Error("Session inspection is incomplete. Inspect the project before trying again.");
+    throw new Error(strings.sessionInspectionIncomplete);
   const collision = trees.worktrees.find((tree) => tree.name === name || tree.branch === name);
   const session = sessions.sessions.find(
     (session) => session.worktree?.name === name || session.items.some((item) => item.id === name),
   );
-  if (collision || session)
-    throw new Error(
-      `Worktree or session for ${name} already exists${collision ? ` at ${collision.directory}` : ` (session ${session!.id})`}. Inspect it instead of creating another worktree.`,
-    );
+  if (collision || session) {
+    const detail = collision ? ` at ${collision.directory}` : ` (session ${session!.id})`;
+    throw new Error(strings.worktreeCollision(name, detail));
+  }
   return project;
 }
