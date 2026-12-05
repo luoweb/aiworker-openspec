@@ -1,0 +1,22 @@
+panel/index.html
+  h_492b42777c8bc9 337
+panel/main.js
+  h_492b42777c8bc9 2773,2949,3106-3107,3110-3113,8280,8305-8308
+src/panel/archive-dialog.ts
+  h_492b42777c8bc9 36,61-64
+src/panel/i18n.ts
+  h_492b42777c8bc9 30,251,441-443,446-449
+test/panel.test.mjs
+  h_492b42777c8bc9 182-183,4940-4975
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "24faf41192e7e1128906dd61fbadd796334dd45c",
+  "prompts": {},
+  "humans": {
+    "h_492b42777c8bc9": {
+      "author": "Robin <luoweb@users.noreply.github.com>"
+    }
+  }
+}
