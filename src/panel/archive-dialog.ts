@@ -33,7 +33,7 @@ export function mountArchiveDialog(
     onClick: close,
   });
   const start = mountButton(startRoot, {
-    label: "start archiving",
+    label: strings.startArchiving,
     size: "sm",
     onClick: () => {
       if (!origin || origin !== callbacks.current() || !callbacks.canStart()) return;
@@ -58,7 +58,10 @@ export function mountArchiveDialog(
     },
     update() {
       if (dialog.open && origin !== callbacks.current()) close();
-      start.update({ disabled: !callbacks.canStart() });
+      heading.textContent = strings.archiveAllTitle;
+      description.textContent = strings.archiveAllDescription;
+      cancel.update({ label: strings.cancel });
+      start.update({ label: strings.startArchiving, disabled: !callbacks.canStart() });
     },
     dispose() {
       cancel.dispose();

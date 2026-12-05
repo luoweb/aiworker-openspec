@@ -2770,6 +2770,7 @@ ${GUEST_UI_LOOK_CSS}`;
     complete: "Complete",
     pending: "Pending",
     openSpecQuickstart: "OpenSpec quickstart",
+    panelTitle: "OpenSpec",
     noProjectSelected: "No project selected",
     invalidServiceData: "The local OpenSpec service returned invalid data.",
     creationUnknownCheck: "Creation outcome is unknown; check the original project before retrying.",
@@ -2945,6 +2946,7 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
     complete: "\u5B8C\u6210",
     pending: "\u5F85\u5904\u7406",
     openSpecQuickstart: "OpenSpec \u5FEB\u901F\u5165\u95E8",
+    panelTitle: "OpenSpec \u53D8\u66F4\u770B\u677F",
     noProjectSelected: "\u672A\u9009\u62E9\u9879\u76EE",
     invalidServiceData: "\u672C\u5730 OpenSpec \u670D\u52A1\u8FD4\u56DE\u4E86\u65E0\u6548\u6570\u636E\u3002",
     creationUnknownCheck: "\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\u3002\u8BF7\u68C0\u67E5\u539F\u9879\u76EE\u540E\u518D\u91CD\u8BD5\u3002",
@@ -3101,10 +3103,14 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
     const raw = (locale ?? "en").trim();
     const lower = raw.toLowerCase();
     const key = lower.replace("_", "-");
-    const chosen = dictionaries[key] ?? dictionaries[key.split("-")[0]] ?? en;
+    const base = key.startsWith("zh-") ? void 0 : dictionaries[key.split("-")[0]];
+    const chosen = dictionaries[key] ?? base ?? en;
     strings = chosen;
     languageTag = chosen === zhCN ? "zh-CN" : "en";
-    if (typeof document !== "undefined") document.documentElement.lang = languageTag;
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = languageTag;
+      document.title = strings.panelTitle;
+    }
   }
   function serviceErrorText(code, fallback) {
     switch (code) {
@@ -8271,7 +8277,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       onClick: close
     });
     const start = mountButton(startRoot, {
-      label: "start archiving",
+      label: strings.startArchiving,
       size: "sm",
       onClick: () => {
         if (!origin || origin !== callbacks.current() || !callbacks.canStart()) return;
@@ -8296,7 +8302,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       },
       update() {
         if (dialog.open && origin !== callbacks.current()) close();
-        start.update({ disabled: !callbacks.canStart() });
+        heading.textContent = strings.archiveAllTitle;
+        description.textContent = strings.archiveAllDescription;
+        cancel.update({ label: strings.cancel });
+        start.update({ label: strings.startArchiving, disabled: !callbacks.canStart() });
       },
       dispose() {
         cancel.dispose();

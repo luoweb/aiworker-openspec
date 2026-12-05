@@ -27,6 +27,7 @@ const en = {
   complete: "Complete",
   pending: "Pending",
   openSpecQuickstart: "OpenSpec quickstart",
+  panelTitle: "OpenSpec",
   noProjectSelected: "No project selected",
   invalidServiceData: "The local OpenSpec service returned invalid data.",
   creationUnknownCheck: "Creation outcome is unknown; check the original project before retrying.",
@@ -247,6 +248,7 @@ const zhCN: Strings = {
   complete: "完成",
   pending: "待处理",
   openSpecQuickstart: "OpenSpec 快速入门",
+  panelTitle: "OpenSpec 变更看板",
   noProjectSelected: "未选择项目",
   invalidServiceData: "本地 OpenSpec 服务返回了无效数据。",
   creationUnknownCheck: "创建结果未知。请检查原项目后再重试。",
@@ -436,10 +438,15 @@ export function setLocale(locale: string | undefined): void {
   const raw = (locale ?? "en").trim();
   const lower = raw.toLowerCase();
   const key = lower.replace("_", "-");
-  const chosen = dictionaries[key] ?? dictionaries[key.split("-")[0]] ?? en;
+  // A regional Chinese tag (zh-TW, zh-HK, …) must not inherit Simplified copy.
+  const base = key.startsWith("zh-") ? undefined : dictionaries[key.split("-")[0]];
+  const chosen = dictionaries[key] ?? base ?? en;
   strings = chosen;
   languageTag = chosen === zhCN ? "zh-CN" : "en";
-  if (typeof document !== "undefined") document.documentElement.lang = languageTag;
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = languageTag;
+    document.title = strings.panelTitle;
+  }
 }
 
 /** True when the active locale has translated copy. */
