@@ -1,0 +1,20 @@
+package.json
+  s_cc7705793baffd::t_23f79dce0e766f 37
+  s_cc7705793baffd::t_08a242016c63a0 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "47f03789fa81f30ad5815bb6bc48d1a8944647a3",
+  "prompts": {},
+  "sessions": {
+    "s_cc7705793baffd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2dba5f1ffeTjLLe89H7NFLp5",
+        "model": "hy4-flash-free"
+      },
+      "human_author": "Robin <luoweb@users.noreply.github.com>"
+    }
+  }
+}
