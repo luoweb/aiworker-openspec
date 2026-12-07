@@ -28,13 +28,13 @@
     "contributes": {
       "panel": {
         "id": "openspec-board",
-        "name": "OpenSpec 变更看板",
+        "name": "规格变更看板",
         "icon": "assets/openspec-logo.svg",
         "entry": "panel/index.html"
       },
       "page": {
         "entry": "panel/index.html",
-        "title": "OpenSpec 变更看板"
+        "title": "规格变更看板"
       },
       "capabilities": [
         "prompt",
