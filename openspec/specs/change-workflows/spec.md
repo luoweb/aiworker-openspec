@@ -8,23 +8,133 @@ explicitly chooses a new worktree or bulk archiving.
 
 ## Requirements
 
+### Requirement: Offer configured and installed workflows
+
+The board SHALL read the server account's OpenSpec profile with installed skills on existing board
+loads. A workflow SHALL be available when configured by that profile or when its skill is installed.
+Core SHALL mean OpenSpec's core workflow set, regardless of a stored custom workflow list.
+
+#### Scenario: Core without Verify
+
+- **WHEN** the profile is core and Verify's skill is not installed
+- **THEN** In progress offers Apply and Update, and Complete offers Archive without More
+- **AND** Project does not warn that Verify is missing
+
+#### Scenario: Installed skill outside the profile
+
+- **WHEN** the profile is core and Verify's skill is installed
+- **THEN** Verify remains available on In progress and Complete changes
+
+### Requirement: Select the first available stage candidate
+
+Stage candidates SHALL be ordered: Planning Propose, Fast-forward, Continue, Explore; Ready Apply,
+Update, Explore; In progress Apply, Verify, Update; Complete Archive, Verify. The first available
+candidate SHALL be primary. Cards, detail, secondary menus and dispatch guards SHALL use the same
+availability rule.
+
+#### Scenario: Custom Planning profile
+
+- **WHEN** the custom profile provides Fast-forward and Continue but Propose is not configured or
+  installed
+- **THEN** Fast-forward is primary and Continue is available through More
+- **AND** both surfaces offer matching actions and destinations
+
+#### Scenario: Availability changes before dispatch
+
+- **WHEN** a retained action is no longer available when selected
+- **THEN** it does not compose a prompt or create a session
+
+### Requirement: Retain default actions when profile selection is unavailable
+
+Until the profile is read, when the CLI rejects its read or reports no profile, or when no candidate
+is available for a stage, that stage SHALL retain its default actions. A timeout, missing CLI or
+malformed used profile output SHALL remain an error reported through existing read feedback. Refresh
+SHALL obtain current profile and skill data without polling.
+
+#### Scenario: CLI cannot report a profile
+
+- **WHEN** the profile command is rejected or successfully reports no profile
+- **THEN** the fixed default actions remain available
+
+#### Scenario: No available action for a stage
+
+- **WHEN** a custom profile provides only Fast-forward and no Ready skill is installed
+- **THEN** Ready still offers its default Apply, Update and Explore set
+
+#### Scenario: Malformed profile or operational failure
+
+- **WHEN** the profile read times out, cannot start its CLI or returns malformed used data
+- **THEN** the skills read reports an error rather than presenting that result as a valid profile
+
+### Requirement: Fast-forward and Continue plan an existing change
+
+Fast-forward SHALL request invocation of `openspec-ff-change` to complete the existing change's
+remaining planning artefacts. Continue SHALL request `openspec-continue-change` to create only the
+next ready artefact and stop. Both SHALL include the recorded goal when present, prohibit creating
+another change and prohibit implementation.
+
+#### Scenario: Finish an existing scaffold
+
+- **WHEN** the user activates Fast-forward for a Planning change
+- **THEN** the prompt directs the agent to start from that change's status rather than create it
+  again or ask what to build
+- **AND** current-chat preparation remains editable and unsent
+
+#### Scenario: Continue one artefact
+
+- **WHEN** the user activates Continue
+- **THEN** the prompt requests only the next ready planning artefact and no application code
+
 ### Requirement: Use OpenSpec workflow vocabulary consistently
 
-Cards and detail SHALL label the primary planning action `propose`, both ready and in-progress
-implementation actions `apply`, and the completed primary action `archive`. The separate secondary
-completed action SHALL be `verify`, available independently of archive. Board stage headings and
-detail badges SHALL use Planning, Ready, In Progress and Complete. The board's manual reload action
-SHALL be labelled `refresh`. These are presentations of existing CLI-derived progress, not new
-persisted states. Standard artefact labels SHALL remain Proposal, Specs, Design and Tasks; custom
-artefact identifiers SHALL remain supported.
+Cards and detail SHALL offer available stage candidates from "Select the first available stage
+candidate". Default sets, primary first, SHALL remain: Planning `Propose`, `Explore`; Ready `Apply`,
+`Update`, `Explore`; In progress `Apply`, `Verify`, `Update`; Complete `Archive`, `Verify`.
+
+#### Scenario: Apply the use OpenSpec workflow vocabulary consistently constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Display labels SHALL not change lowercase workflow identifiers, skills or prompt text. Fast-forward
+SHALL display as `Fast-forward` for the `ff` workflow. Active cards and detail SHALL show only the
+stage-default workflow as a primary split button and one secondary `More` menu for remaining
+workflows. More SHALL be absent when there are no secondary workflows. Both surfaces' workflow
+controls SHALL be right-aligned, with `More` before the primary split button in visual and keyboard
+order. `More` SHALL be a single plain-text button without a disclosure arrow or internal separator.
+Its accessible name SHALL remain `More`. Detail's footer SHALL preserve its existing delete and
+refresh controls separately from workflow controls. Stage headings and badges SHALL use Planning,
+Ready, In progress and Complete. Refresh on every view SHALL be icon-only, named `Refresh`. Standard
+artefact labels SHALL remain Proposal, Specs, Design and Tasks; custom artefact identifiers SHALL
+remain supported.
 
 #### Scenario: Match actions across board and detail
 
 - **WHEN** a user views a change in each of the four stages and opens its detail
-- **THEN** the primary labels match on both surfaces and call `openspec-propose`,
-  `openspec-apply-change`, `openspec-apply-change` and `openspec-archive-change` respectively
-- **AND** Complete exposes secondary `verify` calling `openspec-verify-change` independently of
-  `archive`
+- **THEN** both surfaces offer the same workflows for that stage
+- **AND** secondary workflows use More rather than separate split buttons
+- **AND** Propose, Fast-forward, Continue, Explore, Apply, Update, Verify and Archive request their
+  corresponding named OpenSpec skills
+
+#### Scenario: Match secondary-before-primary placement
+
+- **WHEN** a user views an active card or detail with the default action sets
+- **THEN** More precedes the primary split button at the workflow row's right edge
+- **AND** tab order follows that visual order without horizontal page overflow
+- **AND** primary is Propose for Planning, Apply for Ready and In progress, and Archive for Complete
+- **AND** More lists Explore for Planning, Update then Explore for Ready, Verify then Update for In
+  progress, and Verify for Complete
+
+#### Scenario: Disclose More without splitting it
+
+- **WHEN** a user activates More by pointer, touch or keyboard
+- **THEN** one focusable plain-text More button opens the secondary-workflow menu
+- **AND** it has no disclosure arrow or divider, while the primary split button keeps both
+
+#### Scenario: Refresh is an icon
+
+- **WHEN** the user views the board, a change or the project page
+- **THEN** Refresh shows only its icon and keeps its accessible name and tooltip
 
 ### Requirement: Propose completes the existing scaffold
 
@@ -60,52 +170,53 @@ agent to explain a conflict if the skill requires new-change creation.
 - **THEN** the prompt directs the agent to preserve that goal
 - **AND** a goal included by the viewer retains its text, including line breaks
 
-### Requirement: Explore the goal from a Planning change card
+### Requirement: Explore the goal from Planning and Ready changes
 
-Every available Planning change card SHALL offer a compact secondary `explore` action alongside
-`propose`. Other stages SHALL NOT offer `explore`. The prompt SHALL name the change, include the
-recorded goal when present and explicitly call `openspec-explore` to investigate the goal, relevant
-code, options and trade-offs. It SHALL request discussion without file changes or implementation.
-Missing goals SHALL NOT be invented: the prompt SHALL direct the agent to inspect existing context
-and clarify the goal if necessary.
+Every available Planning and Ready change SHALL offer Explore when included by the stage's
+availability rule. Other stages SHALL NOT offer it. Its prompt SHALL name the change, include the
+recorded goal when present and explicitly request `openspec-explore` to investigate the goal,
+relevant code, options and trade-offs without file changes or implementation. Missing goals SHALL
+NOT be invented.
 
 #### Scenario: Explore a stated goal
 
-- **WHEN** the user chooses `explore` on a Planning card
+- **WHEN** the user chooses Explore on a Planning or Ready change that offers it
 - **THEN** an exploration prompt for that change and its stated goal is prepared
-- **AND** the stage, task counts and artefact counts remain unchanged
+- **AND** stage, task counts and artefact counts remain unchanged
 
 #### Scenario: State changes after rendering
 
-- **WHEN** a Planning card becomes Ready, In Progress or Complete before its old action dispatches
-- **THEN** the stale Explore action SHALL NOT compose a prompt
+- **WHEN** a change becomes In progress or Complete before its old Explore action dispatches
+- **THEN** the stale action does not compose a prompt or start a session
 
 #### Scenario: Legacy change without a goal
 
 - **WHEN** the user explores or proposes a change with no recorded goal
-- **THEN** the prompt names the change and requests clarification from existing context rather than
-  supplying a fabricated goal or a literal null value
+- **THEN** the prompt names the change and requests clarification from existing context instead of
+  inventing a goal or supplying a literal null
 - **AND** only Propose asks the agent to record a missing goal once established
-- **AND** Explore continues to request discussion without file changes
+- **AND** Explore requests discussion without file changes
 
 ### Requirement: Workflow composition stays unsent and context-bound
 
-Current-chat workflow actions SHALL prepare editable, unsent prompts and SHALL replace the open
-composer's text, including a fresh-chat draft with no session ID. Prompts SHALL name the change and
-relevant skill without directory or root paths. Apply SHALL direct completion of pending tasks and
-reporting of verification and blockers; Verify SHALL compare implementation with planning artefacts
-and report gaps without archiving; Archive SHALL check archival prerequisites without assuming prior
-verification. The panel SHALL NOT mutate OpenSpec files through workflow actions. Among per-change
-actions, only explicit new-worktree Apply SHALL create a worktree and session and send the Apply
-prompt as its first message through the SDK; the board-level `archive all` launch follows its own
-requirements. Unavailable changes SHALL have disabled workflow actions. Obsolete actions SHALL be
-rejected before dispatch. Unrelated project, planning-target, or session replacement SHALL discard
-late feedback without replaying composition. New-worktree prompt submission SHALL target only the
-created session, even if the originating panel is closed. Keeping the panel open is optional.
+Activating a workflow button SHALL prepare an editable, unsent prompt that replaces the open
+composer's text, including a fresh-chat draft.
+
+#### Scenario: Apply the workflow composition stays unsent and context-bound constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Prompts SHALL name the change and skill without directory or root paths. Apply SHALL direct
+completion of pending tasks and reporting of verification and blockers; Verify SHALL compare
+implementation with planning artefacts and report gaps without archiving; Archive SHALL check
+archival prerequisites without assuming prior verification. The panel SHALL NOT mutate OpenSpec
+files through workflow actions. Only the destinations `New chat` and `New worktree`, and
+`Archive all`, SHALL create sessions.
 
 #### Scenario: Compose without changing workflow state
 
-- **WHEN** a current-chat workflow action replaces an existing composer draft or a fresh-chat draft
+- **WHEN** a workflow button replaces an existing composer draft or a fresh-chat draft
 - **THEN** its named skill and relevant guidance are present, filesystem paths are absent, and no
   send or session-creation request occurs
 - **AND** no card moves or tasks are marked complete merely from composition
@@ -119,53 +230,84 @@ created session, even if the originating panel is closed. Keeping the panel open
 
 #### Scenario: Run in the created worktree session
 
-- **WHEN** the user explicitly selects new-worktree Apply and the host creates its session
-- **THEN** the ordinary local Apply prompt is sent only in that session as its first message
+- **WHEN** the user chooses `New worktree` for a workflow and the host creates its session
+- **THEN** the ordinary workflow prompt is sent only in that session as its first message
 - **AND** the prompt contains no planning-root path, copying instruction, or special
   external-planning workflow
 
-### Requirement: Select an Apply destination through a native menu
+### Requirement: Choose a workflow destination from its arrow
 
-Ready and In Progress changes SHALL offer an `apply` action menu on both board cards and detail. The
-menu SHALL offer `Prepare in current chat` and `Run in new worktree`, using host-consistent controls
-with keyboard operation and dismissal. Opening or dismissing the menu SHALL NOT compose, create, or
-send anything. Planning and Complete actions SHALL retain their behaviour. Unavailable changes and
-repeated worktree requests while pending SHALL be disabled. A stale Apply selection SHALL NOT
-dispatch after the change ceases to be applicable.
+The stage-default primary workflow button on both surfaces SHALL have an arrow opening a menu named
+`Run <display label> in`. Every workflow SHALL offer New chat; only Apply SHALL also offer New
+worktree, after New chat. Tooltips SHALL describe current-chat preparation and only the destinations
+actually offered.
+
+On cards and detail, More SHALL open one flat menu for the remaining workflows, in stage order. Each
+group SHALL contain its current-chat entry then new-chat entry, separated from other groups. There
+SHALL be no nested submenus or More new-worktree entries.
+
+Menus SHALL use host-consistent controls with keyboard operation and dismissal. Opening or
+dismissing a menu SHALL NOT compose, create or send anything. Unavailable changes and repeated
+launches while pending SHALL be disabled.
 
 #### Scenario: Choose the current chat
 
-- **WHEN** the user chooses `Prepare in current chat` from an applicable card or detail
-- **THEN** the Apply prompt replaces the current composer draft without creating a session or
-  worktree
+- **WHEN** the user activates the primary workflow or a secondary current-chat entry
+- **THEN** that workflow replaces the composer draft without creating a session or worktree
+- **AND** the prompt remains editable and unsent
 
 #### Scenario: Dismiss or use the keyboard
 
-- **WHEN** the user opens the menu with the keyboard and dismisses it without selecting a
-  destination
-- **THEN** focus returns to a usable invoking control and no workflow request occurs
+- **WHEN** the user opens a workflow menu with the keyboard and dismisses it without selecting
+- **THEN** focus returns to its trigger and no workflow request occurs
 
 #### Scenario: Reject stale selection
 
-- **WHEN** an open Apply menu belongs to a removed change or a context or stage that has since been
-  replaced
-- **THEN** choosing either destination does not dispatch the obsolete action
+- **WHEN** a retained menu belongs to a removed change or replaced context or stage
+- **THEN** selecting an entry does not dispatch the obsolete action
+
+#### Scenario: Choose a secondary launch destination
+
+- **WHEN** an In progress card uses the default sets and More is opened
+- **THEN** Verify's current-chat and new-chat entries precede Update's entries with a separator
+- **AND** new-chat entries retain existing launch semantics and guards
+
+#### Scenario: Keep detail controls unchanged
+
+- **WHEN** an In progress change uses the default sets and is opened from its card
+- **THEN** detail shows More followed by Apply
+- **AND** More offers Verify before Update, with current-chat and new-chat destinations
+- **AND** Apply's arrow offers New chat then New worktree
+- **AND** delete and refresh keep their existing behaviour
+
+#### Scenario: Use the same destination policy at every stage
+
+- **WHEN** the user opens any card or detail workflow menu
+- **THEN** Propose, Fast-forward, Continue, Explore, Update, Verify and Archive have no worktree
+  destination
+- **AND** Apply offers New chat then New worktree in both surfaces
+- **AND** all offered workflows retain current-chat preparation and new-chat launch
 
 ### Requirement: Delegate worktree creation to the host
 
-New-worktree Apply SHALL request one new worktree and session through the host, naming the worktree
-and branch after the change and using host defaults for the base and setup actions. The request
-SHALL target the originating registered project, including when invoked from one of its worktrees.
-The extension SHALL NOT run Git, create links, copy planning, or bypass setup hooks. It SHALL open
-the resulting session after successful submission in a still-current originating context. The host
-SHALL receive the ordinary Apply prompt with the session request, for automatic first-message
-sending. If the originating project cannot be identified, the action SHALL fail without guessing
-another project. Worktree and session creation SHALL require the declared sessions permission.
+`New worktree` for a per-change workflow SHALL be available only for Apply and SHALL request one new
+worktree and session through the host, using host defaults for the base and setup actions.
+
+#### Scenario: Apply the delegate worktree creation to the host constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Apply SHALL name the worktree and branch after the change. The request SHALL target the originating
+registered project, including from one of its worktrees. The extension SHALL NOT run Git, create
+links, copy planning or bypass setup hooks. The host SHALL receive the workflow prompt with the
+session request for automatic first-message sending, and the extension SHALL open the resulting
+session in a still-current originating context.
 
 #### Scenario: Create from a project or its worktree
 
-- **WHEN** the user selects new-worktree Apply for `add-login` from a registered project or its
-  worktree
+- **WHEN** the user chooses `New worktree` for `apply` on `add-login` from a registered project or
+  its worktree
 - **THEN** the host is asked once for a new worktree named `add-login` in that project with its
   normal defaults and setup actions
 - **AND** the resulting session opens with the sent Apply prompt for `add-login`
@@ -207,20 +349,27 @@ overwritten by late navigation or composition.
 ### Requirement: Create a change scaffold from the board
 
 The board SHALL offer `new change` when an OpenSpec context is resolved. It SHALL open a dialogue
-asking for a change name and a goal. Names SHALL be lowercase letters or digits separated by single
-hyphens, and the goal SHALL be required; invalid input SHALL be reported in the dialogue without a
-request. Creation SHALL make only the named scaffold with its recorded goal in the originating
-context. Success SHALL close the dialogue and reload the originating board. A draft or attempt from
-one context SHALL NOT be submitted in a different context.
+asking for a change name and an optional goal. Names SHALL be lowercase letters or digits separated
+by single hyphens; invalid input SHALL be reported in the dialogue without a request. Creation SHALL
+make only the named scaffold in the originating context, recording the trimmed goal only when
+non-empty. Success SHALL close the dialogue and reload the originating board. A draft or attempt
+from one context SHALL NOT be submitted in a different context.
 
 #### Scenario: Create a valid change
 
 - **WHEN** the user submits a valid name and goal in the unchanged originating context
-- **THEN** one scaffold with that goal is created, the dialogue closes and the board reloads
+- **THEN** one scaffold with that trimmed goal is created, the dialogue closes and the board reloads
+
+#### Scenario: Create without a goal
+
+- **WHEN** the user submits a valid name with an empty or whitespace-only goal in the unchanged
+  originating context
+- **THEN** one scaffold without a recorded goal is created, the dialogue closes and the board
+  reloads
 
 #### Scenario: Reject invalid input
 
-- **WHEN** the name is not hyphen-separated lowercase letters or digits, or the goal is empty
+- **WHEN** the name is not hyphen-separated lowercase letters or digits
 - **THEN** the dialogue shows the error and no creation request occurs
 
 ### Requirement: Reconcile uncertain creation without blind retries
@@ -241,27 +390,33 @@ return the dialogue to editing. A failed listing SHALL leave the outcome unresol
 
 ### Requirement: Confirm bulk archiving from the board
 
-The board SHALL offer `archive all` beside `new change`, using a native secondary button, an archive
-icon and the same small control size. It SHALL target completed changes across the board,
-independently of search filtering. The action SHALL be disabled without a resolved OpenSpec context,
-while the board is loading, when no available Complete change is known, or while a launch is
-pending. Activation SHALL open an accessible confirmation dialogue explaining that it creates a new
-session and submits a prompt, skips unfinished changes and leaves the board open. Controls SHALL be
-labelled `cancel` and `start archiving`. Cancellation, including Escape, SHALL create no session and
-submit no prompt.
+The board SHALL offer `Archive all` immediately before `New change` at the right end of its bottom
+bar, using a native secondary button, an archive icon and the same small control size.
+
+#### Scenario: Apply the confirm bulk archiving from the board constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+It SHALL target completed active changes across the board, independently of search filtering. The
+action SHALL be disabled without a resolved OpenSpec context, while the board is loading, when no
+available Complete change is known, or while a launch is pending. Activation SHALL open an
+accessible confirmation dialogue explaining that it creates a new session and submits a prompt,
+skips unfinished changes and leaves the board open. Controls SHALL be labelled `Cancel` and
+`Start archiving`. Cancellation, including Escape, SHALL create no session and submit no prompt.
 
 #### Scenario: Confirm or cancel
 
-- **WHEN** the user activates `archive all`
+- **WHEN** the user activates `Archive all`
 - **THEN** the dialogue opens without creating a session or submitting a prompt
-- **AND** only `start archiving` authorises the launch; `cancel` or Escape dismisses it without
+- **AND** only `Start archiving` authorises the launch; `Cancel` or Escape dismisses it without
   effects
 
 #### Scenario: Filtered or empty board
 
 - **WHEN** search hides a completed change
 - **THEN** search does not narrow the bulk operation
-- **AND** a board without any available Complete change has a disabled `archive all` action
+- **AND** a board without any available Complete change has a disabled `Archive all` action
 
 ### Requirement: Launch one context-bound archive session
 
@@ -332,3 +487,101 @@ another launch.
 - **THEN** feedback warns that a session or submitted prompt may already exist and asks the user to
   inspect sessions before another launch
 - **AND** the extension does not automatically retry
+
+### Requirement: Workflow prompts explicitly request skill invocation
+
+Every generated workflow prompt SHALL ask the agent in ordinary prose to load and invoke the named
+OpenSpec skill through its skill tool. The extension SHALL preserve user goal text, workflow
+guidance, change identity, destinations and approval boundaries, and SHALL request rather than claim
+invocation.
+
+#### Scenario: Keep invocation independent of host injection
+
+- **WHEN** the extension generates a workflow instruction
+- **THEN** it uses bare skill names, not slash commands or dollar-prefixed mentions
+- **AND** it asks for invocation before the workflow without relying on host skill injection
+- **AND** it does not claim that the skill was loaded
+
+#### Scenario: Prepare a per-change workflow
+
+- **WHEN** a user prepares Explore, Propose, Apply, Verify or Archive in the current chat
+- **THEN** the editable, unsent prompt explicitly requests loading and invoking `openspec-explore`,
+  `openspec-propose`, `openspec-apply-change`, `openspec-verify-change` or `openspec-archive-change`
+  respectively through the agent's skill tool
+- **AND** the generated workflow instruction uses neither a slash command nor a dollar mention
+- **AND** the existing change-specific guidance and recorded goal or progress remain present
+
+#### Scenario: Apply in a new worktree
+
+- **WHEN** a user explicitly chooses new-worktree Apply
+- **THEN** the submitted first message contains the same ordinary Apply prompt used for current-chat
+  preparation, including the explicit request to invoke `openspec-apply-change`
+- **AND** skill invocation does not depend on composer processing
+
+#### Scenario: Archive completed changes in bulk
+
+- **WHEN** a user confirms archive all
+- **THEN** the submitted prompt explicitly requests loading and invoking `openspec-archive-change`
+  through the agent's skill tool for qualifying changes sequentially
+- **AND** fresh completion checks, skips, spec-sync assessment, user choices and reporting remain
+  required
+
+### Requirement: Run a workflow in a new chat
+
+`New chat` SHALL create one session in the originating selected project or worktree without creating
+a worktree, submit the workflow prompt as its first message and open that session in a still-current
+originating context. The existing partial and uncertain launch rules SHALL apply. The extension
+SHALL NOT retry creation or submission automatically.
+
+#### Scenario: Run apply in a new chat
+
+- **WHEN** the user chooses `New chat` for `apply` on `add-login`
+- **THEN** one session is created in the current project with the Apply prompt for `add-login` sent
+  as its first message, and that session opens
+
+### Requirement: Update revises planning without implementing
+
+The `update` prompt SHALL name the change, include its recorded goal when present and explicitly
+call `openspec-update-change` to revise and reconcile the change's planning artefacts. It SHALL
+prohibit implementing tasks or editing code.
+
+#### Scenario: Update an In progress change
+
+- **WHEN** the user chooses `update` on an In progress change
+- **THEN** the prompt asks the agent to revise that change's planning artefacts and not to implement
+  tasks
+
+### Requirement: Warn about missing workflow skills
+
+Skills that differ from the profile SHALL be reported only by Project's skills alert, defined in
+`project-overview`, which offers Sync and explains when update cannot install missing skills.
+Missing-skill repair SHALL NOT use Settings setup or initialise an existing root. Buttons SHALL have
+no missing-skill icons, descriptions or tooltips. Change and Board SHALL show no missing-skill
+notification. Existing pending and context guards SHALL remain.
+
+#### Scenario: Verify skill missing
+
+- **WHEN** the profile configures Verify, its skill is not installed and the user opens Project
+- **THEN** Project's skills alert reports that skills are out of sync and offers Sync
+- **AND** Change and workflow controls show no missing-skill notification
+- **AND** activating Verify still prepares its prompt
+
+### Requirement: Project and bulk workflow references identify their installation
+
+Project-workflow and Archive all session references SHALL identify the panel declared by the
+installation that launched them. Renaming an installation SHALL NOT change the referenced project
+scope, workflow prompt, launch destination or partial-outcome behaviour.
+
+#### Scenario: Archive from a renamed installation
+
+- **WHEN** a user confirms Archive all in a deliberately renamed installation
+- **THEN** the created session's extension reference identifies that installation
+- **AND** the current draft, selected session and board remain preserved as required by the bulk
+  workflow
+
+#### Scenario: Retained project workflow reference
+
+- **WHEN** project authoring is enabled in a separately accepted build and launches a project
+  workflow
+- **THEN** its session reference identifies that build's declared panel
+- **AND** this identity fix does not itself enable project authoring

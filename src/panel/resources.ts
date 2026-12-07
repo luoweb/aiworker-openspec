@@ -1,6 +1,6 @@
+import { strings } from "./i18n.js";
 import type { Task } from "../contracts.js";
 import type { Client, Scope } from "./client.js";
-import { strings } from "./i18n.js";
 
 export type ReadState<T> = { value: T | null; pending: boolean; error: Error | null };
 export type Read<T> = { state: ReadState<T>; completion: Promise<ReadState<T>> | null };
@@ -13,7 +13,7 @@ type Entry<T> = {
 
 export function createResources(
   client: Pick<Client, "tasks" | "document">,
-  options: { maxBytes?: number } = {},
+  options: { maxBytes?: number; onError?: (error: Error) => void } = {},
 ) {
   const maxBytes = options.maxBytes ?? 4 * 1024 * 1024;
   const cache = new Map<string, Entry<unknown>>();
@@ -78,6 +78,8 @@ export function createResources(
       )
       .then(() => {
         if (current.pending === completion) current.pending = null;
+        if (current.error && started === generation && active(scope) && cache.get(key) === current)
+          options.onError?.(current.error);
         return state(current);
       });
     current.pending = completion;
@@ -86,6 +88,21 @@ export function createResources(
   return {
     setContext,
     refresh,
+    retained<T>(
+      scope: Scope,
+      kind: string,
+      id: string,
+      load: () => Promise<T>,
+      retry = false,
+    ): Read<T> {
+      return read(scope, keyFor(scope, id, kind), load, retry);
+    },
+    invalidateRetained(scope: Scope, kind: string, id = "") {
+      const key = keyFor(scope, id, kind);
+      const entry = cache.get(key);
+      if (entry) bytes -= entry.bytes;
+      cache.delete(key);
+    },
     taskState(scope: Scope, change: string): ReadState<Task[]> | null {
       const entry = cache.get(keyFor(scope, change, "tasks")) as Entry<Task[]> | undefined;
       return active(scope) && entry ? state(entry) : null;

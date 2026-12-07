@@ -1,13 +1,14 @@
 import { mountButton } from "@aiworker/sdk/ui";
+import { tooltip } from "./tooltips.js";
 import { strings } from "./i18n.js";
 
 export function mountHelpButton(root: HTMLElement, onClick: () => void) {
-  root.className = "help-control";
+  root.className = "help-control icon-control";
   const handle = mountButton(root, { label: "", variant: "ghost", size: "sm", onClick });
   const button = root.querySelector("button")!;
   const setLabel = () => {
     button.setAttribute("aria-label", strings.openSpecQuickstart);
-    button.title = strings.openSpecQuickstart;
+    tooltip(button, strings.openSpecQuickstart);
   };
   setLabel();
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");

@@ -1,5 +1,5 @@
-import type { HostClient } from "@aiworker/sdk";
 import { strings } from "./i18n.js";
+import type { HostClient } from "@aiworker/sdk";
 
 async function ready<T extends { state: "loading" | "ready" | "error" }>(
   read: () => Promise<T>,
@@ -34,11 +34,7 @@ async function ready<T extends { state: "loading" | "ready" | "error" }>(
   }
 }
 
-export async function inspectWorktreeDestination(
-  host: HostClient,
-  directory: string,
-  name: string,
-) {
+export async function inspectChatDestination(host: HostClient, directory: string) {
   const projects = await ready(
     () => host.listProjects(),
     (listener) => host.onProjects(listener),
@@ -61,7 +57,15 @@ export async function inspectWorktreeDestination(
     );
   }
   if (owners.length !== 1) throw new Error(strings.cannotIdentifyProject);
-  const project = owners[0]!;
+  return owners[0]!;
+}
+
+export async function inspectWorktreeDestination(
+  host: HostClient,
+  directory: string,
+  name: string,
+) {
+  const project = await inspectChatDestination(host, directory);
   const [trees, sessions] = await Promise.all([
     ready(
       () => host.listWorktrees(project.id),
@@ -76,11 +80,11 @@ export async function inspectWorktreeDestination(
     throw new Error(strings.sessionInspectionIncomplete);
   const collision = trees.worktrees.find((tree) => tree.name === name || tree.branch === name);
   const session = sessions.sessions.find(
-    (session) => session.worktree?.name === name || session.items.some((item) => item.id === name),
+    (session) => session.worktree?.name === name || session.worktree?.branch === name,
   );
-  if (collision || session) {
-    const detail = collision ? ` at ${collision.directory}` : ` (session ${session!.id})`;
-    throw new Error(strings.worktreeCollision(name, detail));
-  }
+  if (collision || session)
+    throw new Error(
+      `Worktree or session for ${name} already exists${collision ? ` at ${collision.directory}` : ` (session ${session!.id})`}. Inspect it instead of creating another worktree.`,
+    );
   return project;
 }

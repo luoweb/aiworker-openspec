@@ -1,6 +1,6 @@
+import { strings } from "./i18n.js";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
-import { strings } from "./i18n.js";
 
 const escape = (text: string) =>
   text.replace(

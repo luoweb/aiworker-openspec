@@ -1,5 +1,5 @@
-import { mountButton } from "@aiworker/sdk/ui";
 import { strings } from "./i18n.js";
+import { mountButton } from "@aiworker/sdk/ui";
 
 export function mountArchiveDialog(
   root: HTMLElement,

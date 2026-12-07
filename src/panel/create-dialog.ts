@@ -1,8 +1,9 @@
+import { strings } from "./i18n.js";
 import { mountButton, mountTextField } from "@aiworker/sdk/ui";
 import { isChangeName } from "../model.js";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { addButtonIcon } from "./button-icon.js";
-import { strings } from "./i18n.js";
+import type { Notify } from "./presentation.js";
 
 type Attempt = { scope: Scope; name: string; goal: string };
 type Mode =
@@ -16,6 +17,7 @@ type Mode =
 export function mountCreateDialog(
   client: Pick<Client, "create" | "list">,
   callbacks: {
+    notify: Notify;
     current: () => Scope | null;
     created: (scope: Scope) => void;
     inspect: (scope: Scope, name: string) => void;
@@ -23,12 +25,16 @@ export function mountCreateDialog(
 ) {
   const dialog = document.createElement("dialog");
   const form = document.createElement("form");
+  form.className = "section-stack";
   const heading = document.createElement("h2");
   heading.id = "new-change-title";
   dialog.setAttribute("aria-labelledby", heading.id);
   heading.textContent = strings.newChangeTitle;
   const nameRoot = document.createElement("div");
   const goalRoot = document.createElement("div");
+  const fields = document.createElement("div");
+  fields.className = "field-group";
+  fields.append(nameRoot, goalRoot);
   let name = "";
   let goal = "";
   let mode: Mode = "editing";
@@ -58,8 +64,7 @@ export function mountCreateDialog(
       goalField.update({ value, error: undefined });
     },
   });
-  const message = document.createElement("p");
-  message.setAttribute("role", "status");
+  let lastNotice = "";
   const actions = document.createElement("div");
   actions.className = "create-actions";
   const cancelRoot = document.createElement("span");
@@ -68,13 +73,13 @@ export function mountCreateDialog(
   const inspectRoot = document.createElement("span");
   const forgetRoot = document.createElement("span");
   const dismiss = mountButton(cancelRoot, {
-    label: strings.cancel,
+    label: "Cancel",
     variant: "secondary",
     size: "sm",
     onClick: () => dialog.close(),
   });
   const submit = mountButton(submitRoot, {
-    label: strings.create,
+    label: "Create",
     variant: "default",
     size: "sm",
     onClick: () => void submitChange(),
@@ -122,7 +127,7 @@ export function mountCreateDialog(
     },
   });
   actions.append(cancelRoot, forgetRoot, retryRoot, inspectRoot, submitRoot);
-  form.append(heading, nameRoot, goalRoot, message, actions);
+  form.append(heading, fields, actions);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void submitChange();
@@ -164,7 +169,6 @@ export function mountCreateDialog(
       placeholder: strings.goalPlaceholder,
       disabled: busy || mode === "read-failed" || mode === "observed-existing",
     });
-    dismiss.update({ label: strings.cancel });
     submit.update({
       label: strings.create,
       disabled: mode !== "editing" || !usable,
@@ -183,11 +187,14 @@ export function mountCreateDialog(
     });
     forgetRoot.hidden = !attempt || busy || (mode === "read-failed" && usable);
     forget.update({ label: strings.dismissAttempt, disabled: busy });
-    heading.textContent = strings.newChangeTitle;
     const contextNotice =
       origin && !usable ? strings.returnToOriginal(origin.directory, origin.root) : "";
-    message.textContent = messageText + contextNotice;
-    message.hidden = !message.textContent;
+    const notice = messageText + contextNotice;
+    if (notice !== lastNotice) {
+      lastNotice = notice;
+      if (notice && !busy)
+        callbacks.notify(mode === "confirmed-success" ? "success" : "error", notice);
+    }
   }
   async function reconcile() {
     if (!attempt || (mode !== "reconciling" && mode !== "read-failed")) return;
@@ -213,9 +220,7 @@ export function mountCreateDialog(
     } catch (caught) {
       if (disposed || currentGeneration !== generation) return;
       mode = "read-failed";
-      messageText = strings.creationUnknownWithError(
-        caught instanceof Error ? caught.message : strings.originalProjectUnreadable,
-      );
+      messageText = `Creation outcome is unknown. ${caught instanceof Error ? caught.message : strings.originalProjectUnreadable} Retry the read before creating again.`;
     }
     paint();
   }
@@ -234,10 +239,6 @@ export function mountCreateDialog(
     const submittedGoal = goal.trim();
     if (!isChangeName(submittedName)) {
       nameField.update({ error: strings.invalidChangeName });
-      return;
-    }
-    if (!submittedGoal) {
-      goalField.update({ error: strings.goalRequired });
       return;
     }
     attempt = { scope: current, name: submittedName, goal: submittedGoal };

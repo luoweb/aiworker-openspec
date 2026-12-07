@@ -10,11 +10,9 @@
         background: transparent;
         color: var(--oc-fg);
         font-family: var(--oc-font, system-ui, sans-serif);
-        font-size: 16px;
       }
       :root.oc-themed {
         background: var(--oc-bg);
-        font-size: 16px !important;
       }
       #root {
         visibility: hidden;
@@ -22,17 +20,12 @@
       body {
         min-height: 100dvh;
         margin: 0;
-        font-size: 14px;
+        font-size: 0.875rem;
       }
       button,
       input,
       textarea {
         font: inherit;
-      }
-      .board-shell {
-        max-width: 1480px;
-        margin: 0 auto;
-        padding: 16px;
       }
       .heading,
       .toolbar,
@@ -47,13 +40,6 @@
         display: grid;
         gap: 12px;
       }
-      .view-body {
-        margin-top: 24px;
-      }
-      .board-body {
-        display: grid;
-        gap: 16px;
-      }
       .heading,
       .detail-title-row {
         flex-wrap: wrap;
@@ -61,6 +47,7 @@
       }
       .heading h1 {
         min-width: 0;
+        gap: 8px;
       }
       .heading > *,
       .detail-title-row > * {
@@ -79,7 +66,7 @@
       }
       .board-tally {
         color: var(--oc-muted, #a0a9b1);
-        font-size: 12px;
+        font-size: 0.8125rem;
         overflow-wrap: anywhere;
       }
       .board-tally-group {
@@ -91,28 +78,15 @@
         display: inline-flex;
         align-items: center;
       }
-      .loading-action .oc-sdk-btn > svg {
-        width: 14px;
-        height: 14px;
-        flex: none;
-      }
-      .loading-action .oc-sdk-btn > .oc-sdk-spinner-ring {
-        width: 14px;
-        height: 14px;
-        box-sizing: border-box;
-      }
-      .loading-action .oc-sdk-btn[data-loading="true"] > svg {
-        display: none;
-      }
       h1 {
         margin: 0;
-        font-size: 14px;
+        font-size: inherit;
         overflow-wrap: anywhere;
       }
       .toolbar {
         flex-wrap: wrap;
         color: var(--oc-muted, #a0a9b1);
-        font-size: 12px;
+        font-size: 0.8125rem;
       }
       .board-search {
         display: block;
@@ -122,25 +96,12 @@
       .board-search .oc-sdk-search {
         width: 100%;
       }
-      body .board-search .oc-sdk-input {
-        height: 36px;
-      }
-      body .oc-sdk-badge {
-        font-size: 11px;
-        line-height: 16px;
-      }
-      body .artifact-tabs .oc-sdk-tab {
-        height: 28px;
-      }
-      body .oc-sdk-btn[data-size="sm"] {
-        height: 28px;
-      }
       .board {
         display: grid;
         gap: 24px;
       }
       .stage h2 {
-        font-size: 13px;
+        font-size: inherit;
         margin: 0 0 10px;
         padding-bottom: 10px;
         border-bottom: 1px solid var(--oc-border, #30363c);
@@ -148,23 +109,59 @@
       .card-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+        align-items: start;
         gap: 12px;
+      }
+      .stage h2 svg {
+        width: 16px;
+        height: 16px;
+      }
+      .stage h2 button[aria-expanded="true"] svg {
+        transform: rotate(90deg);
+      }
+      [hidden] {
+        display: none !important;
       }
       .change-card {
         border: 1px solid var(--oc-border, #30363c);
         border-radius: var(--oc-radius, 8px);
         background: var(--oc-elevated, #1d2226);
         padding: 12px;
-        display: grid;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
         gap: 9px;
       }
-      .card-actions {
+      .card-footer {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        margin-top: auto;
+      }
+      .card-title-row {
+        line-height: 1.4;
+      }
+      .card-title-text,
+      .card-goal {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .card-title-text {
+        -webkit-line-clamp: 2;
+      }
+      .card-goal {
+        line-height: 1.4;
+        flex: none;
+        -webkit-line-clamp: 3;
+      }
+      .workflow-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
       }
-      .card-actions [hidden] {
-        display: none;
+      .card-actions {
+        justify-content: flex-end;
       }
       .card-main {
         border: 0;
@@ -173,8 +170,6 @@
         padding: 0;
         text-align: left;
         cursor: pointer;
-      }
-      .card-main {
         font-weight: 600;
         overflow-wrap: anywhere;
       }
@@ -185,9 +180,6 @@
         min-width: 0;
         max-width: 100%;
       }
-      .affected-areas[hidden] {
-        display: none;
-      }
       .affected-areas > span {
         min-width: 0;
         max-width: 100%;
@@ -197,84 +189,81 @@
         white-space: normal;
         overflow-wrap: anywhere;
       }
-      .card-main:focus-visible,
-      .artifact-tabs button:focus-visible {
+      .affected-areas-compact {
+        flex-wrap: nowrap;
+        align-items: center;
+        overflow: hidden;
+      }
+      .affected-areas-compact > span {
+        flex: none;
+        max-width: none;
+      }
+      .affected-areas-compact .oc-sdk-badge {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        max-width: none;
+      }
+      .area-count-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .card-main:focus-visible {
         outline: 2px solid var(--oc-focus, #75b6a0);
         outline-offset: 3px;
       }
-      .goal {
-        color: var(--oc-muted, #a0a9b1);
+      .progress-label,
+      .card-goal,
+      .stale-label {
         margin: 0;
-        line-height: 1.45;
+        color: var(--oc-muted, #a0a9b1);
+        overflow-wrap: anywhere;
       }
-      .progress-label {
-        margin: 0;
-        color: var(--oc-muted, #a0a9b1);
-        font-size: 12px;
+      .card-goal,
+      .stale-label {
+        font-size: 0.8125rem;
       }
       .empty-stage,
       .notice {
         color: var(--oc-muted, #a0a9b1);
         margin: 0;
         padding: 12px;
-        border: 1px dashed var(--oc-border, #30363c);
-        border-radius: 6px;
-      }
-      .notice.error {
-        color: var(--oc-error-text, #e3a1a1);
-      }
-      .board-notices:empty {
-        display: none;
-      }
-      .board-notices:not(:empty) {
-        display: grid;
-        gap: 8px;
-      }
-      .board-notices .notice {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
         overflow-wrap: anywhere;
       }
-      .detail {
-        display: flex;
-        flex-direction: column;
+      .empty-stage {
+        border: 1px dashed var(--oc-border);
+        border-radius: var(--oc-radius);
+      }
+      .oc-sdk-banner {
         min-width: 0;
-        width: 100%;
-        height: 100dvh;
-        overflow-y: auto;
-        box-sizing: border-box;
       }
-      .detail[hidden],
-      .board-shell[hidden] {
-        display: none !important;
+      .oc-sdk-banner-text {
+        min-width: 0;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
       }
-      .detail [hidden] {
-        display: none !important;
-      }
-      .detail-header {
-        flex: none;
-        padding: 16px 16px 0;
-      }
-      .detail-body {
+      .oc-sdk-banner-title {
         display: flex;
-        flex: 1 1 0;
-        flex-direction: column;
-        min-height: 0;
+        align-items: flex-start;
+        gap: 6px;
       }
-      .detail-refresh-issue,
-      .detail-issue {
+      .oc-sdk-banner-title svg {
+        width: 1rem;
+        height: 1rem;
         flex: none;
-        margin: 12px 16px 0;
       }
-      .detail-refresh-issue {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
+      code {
+        font-family: var(--oc-mono);
+        background: var(--oc-subtle);
+        border-radius: 3px;
+        padding: 0 0.2em;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
       }
-      .detail-back {
+      .header-back {
         flex: none;
       }
       .detail-title-row h1 {
@@ -289,163 +278,383 @@
         align-items: stretch;
         gap: 8px;
       }
-      .detail-name-group {
+      .title-name-row {
         display: flex;
         align-items: center;
         min-width: 0;
         gap: 8px;
       }
-      .detail-title-group h1 {
-        flex: 0 1 auto;
+      .detail-title-group h1,
+      .card-title-row > .card-main {
         min-height: 28px;
         display: inline-flex;
         align-items: center;
       }
+      .detail-title-group h1 {
+        flex: 0 1 auto;
+      }
+      .card-title-row > .card-main {
+        flex: 1;
+        min-width: 0;
+      }
       .detail-copy {
         flex: none;
       }
-      .detail-copy .oc-sdk-btn {
-        width: 28px;
-        padding: 0;
-      }
-      .detail-copy .oc-sdk-btn > span {
-        display: none;
-      }
-      .detail-copy .oc-sdk-btn > svg {
-        width: 16px;
-        height: 16px;
-        flex: none;
-      }
-      .detail-toolbar {
+      .document-toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--oc-bg);
         display: flex;
-        flex: none;
         padding-bottom: 8px;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
         min-width: 0;
-        margin: 0 16px;
       }
       .detail-heading-actions {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
         margin-left: auto;
-        flex: none;
-      }
-      .heading-actions .help-control .oc-sdk-btn {
-        width: 28px;
-        padding: 0;
-      }
-      .help-control .oc-sdk-btn > span {
-        display: none;
-      }
-      .help-control .oc-sdk-btn > svg {
-        width: 16px;
-        height: 16px;
-        flex: none;
-      }
-      .detail-title-row .detail-back .oc-sdk-btn {
-        width: 28px;
-        padding: 0;
-        color: var(--oc-muted, #a0a9b1);
-      }
-      .detail-back .oc-sdk-btn > span {
-        display: none;
-      }
-      .detail-back .oc-sdk-btn > svg {
-        width: 16px;
-        height: 16px;
         flex: none;
       }
       .artifact-tabs {
         flex: 0 0 auto;
         min-width: 0;
         max-width: 100%;
-        overflow: hidden;
-      }
-      .artifact-tabs .oc-sdk-tabs {
-        padding: 0;
       }
       .artifact-tabs .oc-sdk-tab > span {
         line-height: 18px;
       }
-      .detail-content {
-        flex: 1 1 0;
-        min-height: 0;
-        overflow-y: auto;
-        overflow-anchor: none;
-        padding: 16px;
+      /* The SDK's selected-tab background resets its generic keyboard-focus fill. */
+      .artifact-tabs
+        .oc-sdk-tabs[data-track="true"]
+        .oc-sdk-tab[aria-selected="true"]:focus-visible {
+        background-image: linear-gradient(
+          var(--interactive-hover, var(--oc-hover)),
+          var(--interactive-hover, var(--oc-hover))
+        );
+      }
+      /* Short and loading files still need enough height to reach the sticky tab-switch target. */
+      .document-tab-panel {
+        /* WebKit counts collapsed document margins as extra scroll range behind the sticky tabs. */
+        display: flow-root;
+        min-height: calc(100% - (32rem / 14) - 8px);
+      }
+      .document-properties {
+        margin-bottom: 16px;
+      }
+      .field-group {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+        align-items: start;
+        gap: 8px;
+        min-width: 0;
+      }
+      .workflow-picker {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+        gap: 8px;
+        min-width: 0;
+      }
+      .workflow-picker > div {
+        display: flex;
+      }
+      .settings-workflows p {
+        margin: 0;
+      }
+      /* Closed native dialogues retain their browser-owned visibility. */
+      .section-stack:not(dialog),
+      dialog.section-stack[open] {
+        display: grid;
+        gap: 16px;
+        min-width: 0;
       }
       .readiness-note,
       .content-status,
-      .detail-content details > div .document-status,
-      .document-issue {
+      .document-panel .document-status {
         margin: 0 0 12px;
         color: var(--oc-muted, #a0a9b1);
-        font-size: 12px;
+        font-size: 0.8125rem;
         line-height: 1.45;
       }
-      .document-issue {
-        color: var(--oc-error-text, #e3a1a1);
-      }
-      .detail-content details.single-document {
+      .document-panel details.single-document {
         border: 0;
         padding: 0;
       }
-      .detail-content details.single-document > summary {
+      .document-panel details.single-document > summary {
         display: none;
       }
-      .detail-content details:not(.single-document) {
+      .document-panel details:not(.single-document) {
         border: 1px solid var(--oc-border);
         border-radius: var(--oc-radius, 8px);
         padding: 9px 12px;
         margin-bottom: 8px;
       }
-      .detail-content details:not(.single-document) > summary {
+      .document-panel details:not(.single-document) > summary {
         cursor: pointer;
         overflow-wrap: anywhere;
       }
-      .detail-content details summary:focus-visible {
+      .document-panel details summary:focus-visible {
         outline: 2px solid var(--oc-focus, #75b6a0);
         outline-offset: 3px;
       }
-      .detail-content details:not(.single-document) > div {
+      .document-panel details:not(.single-document) > div {
         padding-top: 12px;
       }
-      .detail-footer {
+      .stage-label {
+        flex: none;
+      }
+      @media (max-width: 560px) {
+        .document-toolbar .artifact-tabs {
+          flex: 1 1 100%;
+          width: 100%;
+        }
+      }
+      html,
+      body,
+      #root {
+        height: 100dvh;
+        overflow: hidden;
+      }
+      .view-shell {
+        width: 100%;
+        height: 100dvh;
+        min-height: 0;
+        min-width: 0;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .view-header {
+        flex: none;
+        padding: 16px;
+      }
+      .board-shell {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+      }
+      .view-scroll {
+        min-height: 0;
+        flex: 1 1 0;
+        overflow-y: auto;
+        overflow-anchor: none;
+        padding: 0 16px 16px;
+      }
+      .board-body {
+        display: block;
+      }
+      .view-footer {
         position: relative;
         flex: none;
-        display: flex;
-        justify-content: flex-end;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 12px 16px;
+        padding: 12px 16px calc(12px + var(--oc-inset-bottom, 0px));
       }
-      .detail-footer::before {
+      .view-footer::before {
         content: "";
         position: absolute;
         bottom: 100%;
         left: 0;
         right: 0;
         height: 1px;
-        background: var(--oc-border, #30363c);
-        pointer-events: none;
+        background: var(--oc-border);
+      }
+      .view-footer-row,
+      .view-utilities,
+      .view-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .workflow-button {
+        display: inline-flex;
+        align-items: stretch;
+      }
+      .field-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      /* The SDK stylesheet loads later; the composite must outrank its fixed input height. */
+      .metadata-editor .metadata-label-box {
+        height: auto;
+        padding: 0;
+      }
+      .metadata-editor .metadata-label-box .oc-sdk-input {
+        background: none;
+        box-shadow: none;
+      }
+      .metadata-label-box:focus-within {
+        outline: 1px solid var(--oc-focus);
+      }
+      /* The SDK tests :focus on the composite, but focus belongs to its child input. */
+      .metadata-editor .metadata-label-box:hover:focus-within {
+        background-image: none;
+      }
+      /* Edit state also lets Escape collapse the row while preserving the input's existing focus. */
+      .metadata-label-box[data-editing="false"]:has(.metadata-chips:not(:empty)):has(
+          input:placeholder-shown
+        )
+        > .oc-sdk-field {
+        height: 0;
+        overflow: hidden;
+      }
+      .metadata-chips {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        min-height: calc(32rem / 14);
+        gap: 0 calc(4rem / 14);
+        padding: 0 calc(10rem / 14);
+      }
+      .metadata-chips > span {
+        display: flex;
+        align-items: center;
+        min-height: calc(32rem / 14);
+      }
+      .metadata-chips:empty {
+        display: none;
+      }
+      .metadata-chips .oc-sdk-btn[data-size="sm"] {
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+      }
+      .metadata-editor textarea.oc-sdk-input {
+        field-sizing: content;
+        resize: none;
+        overflow: hidden;
+      }
+      .metadata-editor textarea.oc-sdk-input:focus {
+        /* Keep one empty visual row after the content without adding a newline to metadata. */
+        padding-bottom: calc(8rem / 14 + 1lh);
+      }
+      .metadata-suggestions {
+        display: grid;
+        gap: calc(2rem / 14);
+        padding: calc(4rem / 14);
+        border-top: 1px solid var(--oc-border);
+      }
+      .metadata-suggestions .oc-sdk-option {
+        height: calc(28rem / 14);
+        /* Menu gutter plus option padding matches the input's text inset. */
+        padding: 0 calc((10rem - 4rem) / 14);
+      }
+      .metadata-suggestions .metadata-create {
+        color: var(--primary-text, var(--oc-primary-text, inherit));
+      }
+      @media (pointer: coarse) {
+        .document-tab-panel {
+          min-height: calc(100% - max(48px, 40rem / 14) - 8px);
+        }
+        .metadata-chips,
+        .metadata-chips > span {
+          min-height: max(44px, 40rem / 14);
+        }
+        /* The unused #root raises specificity above SDK sizing, including modal controls
+           mounted outside #root. Minima retain larger host typography. */
+        :is(body, #root)
+          :is(
+            button,
+            summary,
+            input:not([type="checkbox"], [type="radio"]),
+            textarea,
+            [role="tab"],
+            [role="switch"],
+            [role="menuitem"],
+            [role="option"]
+          ) {
+          min-height: 44px;
+        }
+        :is(body, #root) :is(button, [role="tab"], [role="switch"]) {
+          min-width: 44px;
+        }
+        .board-search .oc-sdk-search .oc-sdk-input {
+          padding-right: 44px;
+        }
+        .document-panel details:not(.single-document) > summary {
+          align-content: center;
+        }
+        .document-panel details:not(.single-document) {
+          padding-block: 0;
+        }
+        .document-panel details:not(.single-document)[open] {
+          padding-bottom: 9px;
+        }
+      }
+      .refresh-time {
+        color: var(--oc-muted);
+        font-size: 0.8125rem;
       }
       .stage-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .session-activity {
+        display: inline-flex;
+        align-items: center;
         flex: none;
       }
-      .detail-header > .goal {
-        max-height: 20dvh;
-        overflow-y: auto;
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
+      .session-activity svg {
+        width: 16px;
+        height: 16px;
       }
-      @media (max-width: 560px) {
-        .detail-toolbar .artifact-tabs {
-          flex: 1 1 100%;
-          width: 100%;
+      .session-activity[data-state="running"] button {
+        color: var(--oc-success-text);
+      }
+      .session-activity[data-state="waiting"] button {
+        color: var(--oc-warning-text);
+      }
+      .session-activity[data-state="failed"] button {
+        color: var(--oc-error-text);
+      }
+      .workflow-button > span:first-child > .oc-sdk-btn {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+      .workflow-button > span:last-child > .oc-sdk-menu > .oc-sdk-btn {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+      }
+      .view-footer-row {
+        justify-content: space-between;
+      }
+      .view-actions {
+        margin-left: auto;
+        justify-content: flex-end;
+      }
+      .view-utilities .detail-heading-actions {
+        margin: 0;
+      }
+      @media (max-width: 640px) {
+        :is(.board-shell, .detail) .view-footer .refresh-time {
+          display: none;
+        }
+        :is(.board-shell, .detail)
+          .view-footer
+          :is(.view-footer-row, .view-utilities, .detail-heading-actions) {
+          gap: 4px;
+        }
+        .view-footer .workflow-actions {
+          gap: 4px;
+        }
+        /* SDK xs horizontal metrics keep three split actions alongside utilities at phone widths. */
+        :is(.board-shell, .detail) .view-footer .oc-sdk-btn[data-size="sm"] {
+          padding-inline: calc(8rem / 14);
+          font-size: 0.75rem;
+        }
+      }
+      @media (max-width: 479px) {
+        .view-actions button[aria-label="Archive all"] > span {
+          display: none;
         }
       }
       .task-rows {
@@ -474,9 +683,6 @@
         font-weight: 600;
         overflow-wrap: anywhere;
       }
-      .tasks-view .notice {
-        margin: 12px 0;
-      }
       pre {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
@@ -484,12 +690,13 @@
         padding: 12px;
         border: 1px solid var(--oc-border, #30363c);
         border-radius: 6px;
-        font: 12px/1.5 var(--oc-mono, ui-monospace, monospace);
+        font: 0.8125rem/1.5 var(--oc-mono, ui-monospace, monospace);
       }
       .document-content {
         min-width: 0;
         max-width: 100%;
-        font: 14px/1.6 var(--oc-font, system-ui, sans-serif);
+        font: inherit;
+        line-height: 1.6;
         overflow-wrap: anywhere;
       }
       .document-content :is(h1, h2, h3, h4, h5, h6) {
@@ -566,35 +773,35 @@
       }
       dialog:not(.detail) {
         width: min(440px, calc(100vw - 32px));
+        box-sizing: border-box;
+        padding: 16px;
         border: 1px solid var(--oc-border, #30363c);
         border-radius: 10px;
         background: var(--oc-bg, #15191c);
         color: inherit;
       }
-      dialog form {
-        display: grid;
-        gap: 12px;
+      /* Centre native modals in the frame region the keyboard does not cover. */
+      dialog[open]:not(.detail) {
+        inset-block-end: var(--oc-keyboard, 0px);
+        max-height: max(0px, calc(100dvh - var(--oc-keyboard, 0px) - 32px));
+        overflow-y: auto;
+      }
+      .settings-dialog h3 {
+        font-size: inherit;
+        margin: 0;
       }
       dialog h2 {
         margin: 0;
-        font-size: 16px;
+        font-size: 1rem;
       }
       dialog .create-actions,
       dialog .archive-actions,
-      dialog .delete-actions {
+      dialog .delete-actions,
+      .dialog-actions {
         display: flex;
         gap: 8px;
         justify-content: flex-end;
         flex-wrap: wrap;
-      }
-      @media (max-width: 560px) {
-        .board-header .heading {
-          display: grid;
-          justify-content: start;
-        }
-        .board-header .toolbar .board-search {
-          flex-basis: 100%;
-        }
       }
     </style>
   </head>

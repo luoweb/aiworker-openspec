@@ -1,11 +1,18 @@
+import { strings } from "./i18n.js";
 import { mountButton, mountProgress, mountSearchField } from "@aiworker/sdk/ui";
 import type { DerivedChange } from "../model.js";
-import { stageLabel, stages } from "./workflow.js";
-import { languageTag, strings } from "./i18n.js";
+import { stageLabel, stages, type Workflow } from "./workflow.js";
 import { mountPrimaryAction } from "./primary-action.js";
 import { mountHelpButton } from "./help-button.js";
 import { addButtonIcon } from "./button-icon.js";
 import { mountAreaBadges } from "./area-badges.js";
+import { mountLayout } from "./layout.js";
+import { tooltip } from "./tooltips.js";
+import releaseFeatures from "../release-features.json";
+import type { CollapseState } from "./collapse.js";
+import type { PrimaryIntent } from "./primary-action.js";
+import { mountActivity, type Activity } from "./activity.js";
+import { mountAlert, mountIconButton, mountRefreshTime } from "./presentation.js";
 
 export type BoardCard = {
   change: DerivedChange;
@@ -13,11 +20,15 @@ export type BoardCard = {
   unavailable: boolean;
   open: () => void;
   pending?: boolean;
-  action: (intent: "primary" | "worktree" | "verify" | "explore") => void;
+  archived?: boolean;
+  activity?: Activity | null;
+  openSession?: (id: string) => void;
+  action: (intent: PrimaryIntent) => void;
 };
 export type BoardState = {
   directory: string | null;
   canCreate: boolean;
+  canSetup?: boolean;
   canArchive: boolean;
   archivePending: boolean;
   search: string;
@@ -27,9 +38,12 @@ export type BoardState = {
   pendingSummaries: number;
   loading: boolean;
   settled: boolean;
-  error: string | null;
-  failures: { id: string; error: string }[];
+  refreshedAt: number | null;
   cards: BoardCard[];
+  collapsed?: CollapseState;
+  archived?: BoardCard[];
+  archiveError?: string | null;
+  available?: ReadonlySet<Workflow> | null;
 };
 
 export function mountBoardView(
@@ -40,22 +54,29 @@ export function mountBoardView(
     retry: () => void;
     search: (value: string) => void;
     help: () => void;
+    settings?: () => void;
+    collapse?: (section?: string, collapsed?: boolean) => void;
+    project?: () => void;
   },
 ) {
-  const main = document.createElement("div");
-  main.className = "board-shell";
-  const header = document.createElement("header");
-  header.className = "board-header";
-  const body = document.createElement("div");
-  body.className = "view-body board-body";
+  const layout = mountLayout(root, "board-shell");
+  const { shell: main, header, content: body } = layout;
+  header.classList.add("board-header");
+  body.classList.add("board-body");
   const heading = document.createElement("div");
   heading.className = "heading";
   const project = document.createElement("h1");
+  const projectName = document.createElement("span");
+  const projectRoot = document.createElement("span");
+  const projectButton = mountIconButton(projectRoot, "chevron", "Project and specs", () =>
+    callbacks.project?.(),
+  );
+  project.append(projectName, projectRoot);
   const headingActions = document.createElement("div");
   headingActions.className = "heading-actions";
   const newChangeRoot = document.createElement("span");
   const newChange = mountButton(newChangeRoot, {
-    label: strings.newChange,
+    label: strings.newChangeButton,
     variant: "default",
     size: "sm",
     disabled: true,
@@ -64,13 +85,15 @@ export function mountBoardView(
   addButtonIcon(newChangeRoot, "create");
   const archiveRoot = document.createElement("span");
   const archive = mountButton(archiveRoot, {
-    label: strings.archiveAll,
+    label: strings.archiveAllButton,
     variant: "secondary",
     size: "sm",
     disabled: true,
     onClick: callbacks.archive,
   });
   addButtonIcon(archiveRoot, "archive");
+  archiveRoot.querySelector("button")!.setAttribute("aria-label", strings.archiveAllButton);
+  tooltip(archiveRoot.querySelector("button")!, strings.archiveAllButton);
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
   const tally = document.createElement("span");
@@ -80,15 +103,52 @@ export function mountBoardView(
   const refreshRoot = document.createElement("span");
   refreshRoot.className = "refresh-control";
   const refresh = mountButton(refreshRoot, {
-    label: strings.refresh,
+    label: "",
     variant: "ghost",
     size: "sm",
     onClick: callbacks.retry,
   });
   addButtonIcon(refreshRoot, "refresh");
+  refreshRoot.querySelector("button")!.setAttribute("aria-label", strings.refreshLabel);
+  tooltip(refreshRoot.querySelector("button")!, strings.refreshLabel);
   const helpRoot = document.createElement("span");
   const help = mountHelpButton(helpRoot, callbacks.help);
-  headingActions.append(helpRoot, refreshRoot, archiveRoot, newChangeRoot);
+  const settingsRoot = document.createElement("span");
+  const settings = mountButton(settingsRoot, {
+    label: "",
+    variant: "ghost",
+    size: "sm",
+    onClick: () => callbacks.settings?.(),
+  });
+  addButtonIcon(settingsRoot, "settings");
+  settingsRoot.querySelector("button")!.setAttribute("aria-label", strings.settingsLabel);
+  tooltip(settingsRoot.querySelector("button")!, strings.settingsLabel);
+  const controls = [
+    strings.collapseAll,
+    strings.expandAll,
+    ...(releaseFeatures.boardFiltering ? [strings.filterLabel] : []),
+  ].map((label, index) => {
+    const target = document.createElement("span");
+    const handle = mountButton(target, {
+      label: "",
+      variant: "ghost",
+      size: "sm",
+      onClick: () => {
+        if (index !== 2) callbacks.collapse?.(undefined, index === 0);
+      },
+    });
+    addButtonIcon(target, (["collapse", "expand", "filter"] as const)[index]!);
+    target.querySelector("button")!.setAttribute("aria-label", label);
+    tooltip(
+      target.querySelector("button")!,
+      label === strings.filterLabel ? strings.filterLabel + " (coming in a later change)" : label,
+    );
+    headingActions.append(target);
+    return handle;
+  });
+  layout.utilities.append(settingsRoot, helpRoot, refreshRoot);
+  const refreshTime = mountRefreshTime(layout.utilities);
+  layout.actions.append(archiveRoot, newChangeRoot);
   const searchRoot = document.createElement("span");
   searchRoot.className = "board-search";
   let searchValue = "";
@@ -104,236 +164,252 @@ export function mountBoardView(
   tallyGroup.append(tally);
   heading.append(project, tallyGroup);
   toolbar.append(searchRoot, headingActions);
-  header.append(heading, toolbar);
   const notices = document.createElement("div");
-  notices.className = "board-notices";
+  const setupNotice = mountAlert(notices);
+  header.append(notices, heading, toolbar);
+  const contextNotice = document.createElement("p");
+  contextNotice.className = "notice";
+  contextNotice.textContent = strings.selectProjectNotice;
   const board = document.createElement("section");
   board.className = "board";
-  const sections = stages.map((stage) => {
+  const sections = [...stages, { id: "archived", action: "" } as const].map((stage) => {
     const section = document.createElement("section");
     section.className = "stage";
     const label = document.createElement("h2");
+    const disclosureRoot = document.createElement("span");
+    const disclosureHandle = mountButton(disclosureRoot, {
+      label: "",
+      variant: "ghost",
+      size: "sm",
+      onClick: () => callbacks.collapse?.(stage.id),
+    });
+    addButtonIcon(disclosureRoot, "chevron");
+    const disclosure = disclosureRoot.querySelector("button")!;
+    label.append(disclosureRoot);
     const grid = document.createElement("div");
     grid.className = "card-grid";
     const empty = document.createElement("p");
     empty.className = "empty-stage";
     section.append(label, grid);
     board.append(section);
-    return { stage, label, grid, empty };
+    return { stage, disclosure, disclosureHandle, grid, empty };
   });
-  body.append(notices, board);
-  main.append(header, body);
-  root.append(main);
-  let noticesMounted: { dispose: () => void }[] = [];
-  let noticeSignature = "";
+  body.append(contextNotice, board);
   const cards = new Map<
     string,
     {
       node: HTMLElement;
       title: HTMLButtonElement;
+      titleText: HTMLElement;
       areas: ReturnType<typeof mountAreaBadges>;
       progressLabel: HTMLElement;
+      goal: HTMLElement;
+      footer: HTMLElement;
+      actionRoot: HTMLElement;
       progressRoot: HTMLElement;
       progress: ReturnType<typeof mountProgress>;
       action: ReturnType<typeof mountPrimaryAction>;
-      explore: ReturnType<typeof mountButton>;
-      exploreRoot: HTMLElement;
-      verify: ReturnType<typeof mountButton>;
-      verifyRoot: HTMLElement;
       status: HTMLElement;
       current: BoardCard;
+      activity: ReturnType<typeof mountActivity>;
     }
   >();
-  function addAction(target: HTMLElement, label: string) {
-    const mount = document.createElement("span");
-    target.append(mount);
-    noticesMounted.push(
-      mountButton(mount, { label, variant: "secondary", size: "sm", onClick: callbacks.retry }),
-    );
-  }
   function cardFor(item: BoardCard) {
-    let entry = cards.get(item.change.id);
+    const cardKey = `${item.archived ? "archived:" : "active:"}${item.change.id}`;
+    let entry = cards.get(cardKey);
     if (!entry) {
       const node = document.createElement("article");
       node.className = "change-card";
       const title = document.createElement("button");
       title.className = "card-main";
       title.type = "button";
+      const titleText = document.createElement("span");
+      titleText.className = "card-title-text";
+      title.append(titleText);
       const progressLabel = document.createElement("p");
-      progressLabel.className = "progress-label";
+      progressLabel.className = "progress-label oc-sdk-progress-label";
       const progressRoot = document.createElement("div");
       const progress = mountProgress(progressRoot, { value: 0, label: strings.taskCompletion });
       const actionRoot = document.createElement("span");
       actionRoot.className = "card-actions";
-      const id = item.change.id;
       const action = mountPrimaryAction(actionRoot);
-      const exploreRoot = document.createElement("span");
-      const explore = mountButton(exploreRoot, {
-        label: strings.explore,
-        variant: "secondary",
-        size: "sm",
-        onClick: () => cards.get(id)?.current.action("explore"),
-      });
-      const verifyRoot = document.createElement("span");
-      const verify = mountButton(verifyRoot, {
-        label: strings.verify,
-        variant: "secondary",
-        size: "sm",
-        onClick: () => cards.get(id)?.current.action("verify"),
-      });
-      actionRoot.prepend(exploreRoot, verifyRoot);
-      title.addEventListener("click", () => cards.get(id)?.current.open());
+      title.addEventListener("click", () => cards.get(cardKey)?.current.open());
       const status = document.createElement("p");
       status.className = "stale-label";
-      node.append(title);
-      const areas = mountAreaBadges(node);
-      node.append(progressLabel, progressRoot, actionRoot, status);
+      const titleRow = document.createElement("div");
+      titleRow.className = "card-title-row title-name-row";
+      titleRow.append(title);
+      const activity = mountActivity(
+        titleRow,
+        (id) => cards.get(cardKey)?.current.openSession?.(id),
+        { reserveSpace: !item.archived },
+      );
+      node.append(titleRow);
+      const goal = document.createElement("p");
+      goal.className = "card-goal";
+      node.append(goal);
+      const areas = mountAreaBadges(node, { compact: true });
+      const footer = document.createElement("div");
+      footer.className = "card-footer";
+      footer.append(progressLabel, progressRoot, actionRoot, status);
+      node.append(footer);
       entry = {
         node,
         title,
+        titleText,
         areas,
         progressLabel,
+        goal,
+        footer,
+        actionRoot,
         progressRoot,
         progress,
         action,
-        explore,
-        exploreRoot,
-        verify,
-        verifyRoot,
         status,
         current: item,
+        activity,
       };
-      cards.set(id, entry);
+      cards.set(cardKey, entry);
     }
     entry.current = item;
+    entry.activity.update(item.archived ? null : (item.activity ?? null));
     const change = item.change;
-    if (entry.title.textContent !== change.id) entry.title.textContent = change.id;
+    if (entry.titleText.textContent !== change.id) entry.titleText.textContent = change.id;
     entry.areas.update(change.affectedAreas);
-    const label = strings.artefactsLabel(
-      change.completedArtifacts,
-      change.totalArtifacts,
-      change.totalTasks === 0,
-    );
+    entry.goal.textContent = change.goal ?? "";
+    entry.goal.hidden = !change.goal;
+    const label =
+      change.completedArtifacts < change.totalArtifacts
+        ? `${change.completedArtifacts} of ${change.totalArtifacts} artefacts`
+        : "";
     if (entry.progressLabel.textContent !== label) entry.progressLabel.textContent = label;
+    entry.progressLabel.hidden = !label;
     entry.progressRoot.hidden = !change.totalTasks;
     entry.progress.update({
       value: change.totalTasks ? Math.round((100 * change.completedTasks) / change.totalTasks) : 0,
-      label: strings.tasksComplete(change.completedTasks, change.totalTasks),
+      label: `${change.completedTasks} of ${change.totalTasks} tasks complete`,
     });
-    entry.action.update({
-      id: change.id,
-      stage: change.stage,
-      disabled: item.unavailable,
-      pending: item.pending,
-      action: item.action,
-    });
-    entry.explore.update({ label: strings.explore, disabled: item.unavailable });
-    entry.exploreRoot.hidden = change.stage !== "planning";
-    entry.verifyRoot.hidden = change.stage !== "complete";
-    entry.verify.update({ label: strings.verify, disabled: item.unavailable });
+    if (item.archived) entry.action.dispose();
+    else
+      entry.action.update({
+        id: change.id,
+        stage: change.stage,
+        disabled: item.unavailable,
+        pending: item.pending,
+        action: item.action,
+        available: currentAvailable,
+      });
+    entry.actionRoot.hidden = !!item.archived;
     entry.status.hidden = !item.stale && !item.unavailable;
-    if (item.unavailable) entry.status.textContent = strings.changeUnavailableCard(change.id);
-    else if (item.stale) entry.status.textContent = strings.changeStaleCard(change.id);
+    entry.footer.hidden = !!item.archived && !label && !change.totalTasks && entry.status.hidden;
+    if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
+    else if (item.stale)
+      entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
     return entry.node;
   }
+  let currentAvailable: ReadonlySet<Workflow> | null = null;
   return {
+    get scrollTop() {
+      return body.scrollTop;
+    },
+    set scrollTop(value: number) {
+      body.scrollTop = value;
+    },
     setVisible(visible: boolean) {
       main.hidden = !visible;
     },
     update(state: BoardState) {
-      project.textContent =
+      projectName.textContent =
         state.directory?.split("/").filter(Boolean).at(-1) ?? strings.noProjectSelected;
-      newChange.update({ label: strings.newChange, disabled: !state.canCreate });
+      projectRoot.hidden = !state.canCreate;
+      currentAvailable = state.available ?? null;
+      newChange.update({ label: strings.newChangeButton, disabled: !state.canCreate });
       archive.update({
-        label: strings.archiveAll,
+        label: strings.archiveAllButton,
         disabled: !state.canArchive,
         loading: state.archivePending,
       });
-      searchValue = state.search;
-      search.update({
-        label: strings.searchChanges,
-        placeholder: strings.searchChanges,
-        value: searchValue,
-      });
+      if (searchValue !== state.search) {
+        searchValue = state.search;
+        search.update({
+          label: strings.searchChanges,
+          placeholder: strings.searchChanges,
+          value: searchValue,
+        });
+      }
       tally.textContent = strings.boardTally(
         state.listedCount,
         state.completedTasks,
         state.totalTasks,
       );
       refresh.update({
-        label: strings.refresh,
+        label: strings.refreshLabel,
         disabled: !state.directory,
         loading: state.loading,
       });
+      refreshTime.update(state.refreshedAt);
       help.update();
-      const nextNoticeSignature = JSON.stringify([
-        languageTag,
-        !!state.directory,
-        state.error,
-        state.failures.map(({ id }) => id),
-      ]);
-      if (noticeSignature !== nextNoticeSignature) {
-        noticeSignature = nextNoticeSignature;
-        noticesMounted.forEach((handle) => handle.dispose());
-        noticesMounted = [];
-        notices.replaceChildren();
-        if (!state.directory) {
-          const notice = document.createElement("p");
-          notice.className = "notice";
-          notice.textContent = strings.selectProjectNotice;
-          notices.append(notice);
-        }
-        if (state.error) {
-          const notice = document.createElement("div");
-          notice.className = "notice error";
-          const message = document.createElement("span");
-          message.textContent = state.error;
-          notice.append(message);
-          addAction(notice, strings.retry);
-          notices.append(notice);
-        }
-        if (state.failures.length) {
-          const notice = document.createElement("div");
-          notice.className = "notice";
-          const message = document.createElement("span");
-          message.textContent = strings.changesUnreadable(
-            state.failures.map(({ id }) => id).join(", "),
-          );
-          notice.append(message);
-          addAction(notice, strings.retry);
-          notices.append(notice);
-        }
-      }
-      const ids = new Set(state.cards.map(({ change }) => change.id));
+      contextNotice.hidden = !!state.directory;
+      setupNotice.update(
+        state.canSetup
+          ? {
+              tone: "warning",
+              title: "OpenSpec is not set up",
+              body: "Open Settings to set up OpenSpec for this project.",
+            }
+          : null,
+      );
+      const allCards = [...state.cards, ...(state.archived ?? [])];
+      const ids = new Set(
+        allCards.map((item) => `${item.archived ? "archived:" : "active:"}${item.change.id}`),
+      );
       for (const [id, entry] of cards) {
         if (ids.has(id)) continue;
         entry.action.dispose();
-        entry.explore.dispose();
-        entry.verify.dispose();
         entry.progress.dispose();
         entry.areas.dispose();
+        entry.activity.dispose();
         entry.node.remove();
         cards.delete(id);
       }
       const query = state.search.trim().toLocaleLowerCase();
       for (const entry of cards.values()) {
         const change = entry.current.change;
-        if (!`${change.id} ${change.goal ?? ""}`.toLocaleLowerCase().includes(query))
+        if (
+          !`${change.id} ${change.goal ?? ""} ${change.affectedAreas.join(" ")}`
+            .toLocaleLowerCase()
+            .includes(query)
+        )
           entry.node.remove();
       }
-      for (const { stage, label, grid, empty } of sections) {
-        const matching = state.cards
+      for (const { stage, disclosure, disclosureHandle, grid, empty } of sections) {
+        const matching = (
+          stage.id === "archived" ? (state.archiveError ? [] : (state.archived ?? [])) : state.cards
+        )
           .filter(
             ({ change }) =>
-              change.stage === stage.id &&
-              `${change.id} ${change.goal ?? ""}`.toLocaleLowerCase().includes(query),
+              (stage.id === "archived" || change.stage === stage.id) &&
+              `${change.id} ${change.goal ?? ""} ${change.affectedAreas.join(" ")}`
+                .toLocaleLowerCase()
+                .includes(query),
           )
           .sort((a, b) => (a.change.id < b.change.id ? -1 : a.change.id > b.change.id ? 1 : 0));
-        label.textContent = `${stageLabel(stage.id)} ${matching.length}`;
+        disclosureHandle.update({
+          label: `${stage.id === "archived" ? strings.stageArchived : stageLabel(stage.id)} ${matching.length}`,
+        });
+        const collapsed = query
+          ? matching.length === 0
+          : (state.collapsed?.[stage.id] ?? stage.id === "archived");
+        disclosure.setAttribute("aria-expanded", String(!collapsed));
+        grid.hidden = collapsed;
         for (const child of [...grid.children]) {
           if (
             child !== empty &&
-            !matching.some((item) => cards.get(item.change.id)?.node === child)
+            !matching.some(
+              (item) =>
+                cards.get(`${item.archived ? "archived:" : "active:"}${item.change.id}`)?.node ===
+                child,
+            )
           )
             child.remove();
         }
@@ -343,23 +419,24 @@ export function mountBoardView(
             : query
               ? strings.noMatchingChanges
               : strings.noChangesHere;
-        if (!matching.length) {
+        const archiveError = stage.id === "archived" ? state.archiveError : null;
+        if (!matching.length && !archiveError) {
           if (empty.parentElement !== grid) grid.append(empty);
         } else empty.remove();
         matching.forEach((item, index) => {
           const node = cardFor(item);
-          if (grid.children[index] !== node) grid.insertBefore(node, grid.children[index] ?? null);
+          const before = grid.children[index] ?? null;
+          if (before !== node) grid.insertBefore(node, before);
         });
       }
     },
     dispose() {
-      noticesMounted.forEach((handle) => handle.dispose());
+      setupNotice.dispose();
       for (const entry of cards.values()) {
         entry.action.dispose();
-        entry.explore.dispose();
-        entry.verify.dispose();
         entry.progress.dispose();
         entry.areas.dispose();
+        entry.activity.dispose();
       }
       cards.clear();
       newChange.dispose();
@@ -367,6 +444,12 @@ export function mountBoardView(
       refresh.dispose();
       help.dispose();
       search.dispose();
+      settings.dispose();
+      controls.forEach((handle) => handle.dispose());
+      projectButton.dispose();
+      sections.forEach((section) => {
+        section.disclosureHandle.dispose();
+      });
       main.remove();
     },
   };

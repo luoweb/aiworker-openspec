@@ -1,0 +1,553 @@
+# viewer-layout Specification
+
+## Purpose
+
+Give every viewer screen the same fixed top and bottom bars, so identity sits at the top, utilities
+sit at the bottom left and actions sit at the bottom right wherever the user is.
+
+## Requirements
+
+### Requirement: Field groups flow into columns
+
+Field groups in Change, Project, Settings and New change SHALL place their fields in as many equal
+columns as fit, each at least 260 CSS pixels wide, in reading order, and use one column when
+narrower. Each field SHALL keep its own label above its control, fields in a row SHALL align to the
+top, and columns and rows SHALL be 8 CSS pixels apart.
+
+#### Scenario: Wide Change view
+
+- **WHEN** Change is wider than two 260px columns plus their gap
+- **THEN** Goal and Labels sit side by side, top-aligned, each with its own label
+- **AND** a multi-line goal does not stretch Labels or move the artefact toolbar above the taller
+  field
+
+#### Scenario: Phone width
+
+- **WHEN** Change is 360px wide
+- **THEN** Goal and Labels stack in one column as before, without horizontal overflow
+
+#### Scenario: Dialogs at their default width
+
+- **WHEN** Settings About or New change opens at its default dialog width
+- **THEN** its fields stay in one column because two 260px columns do not fit
+
+### Requirement: Hide the unfinished filter in 1.3.0
+
+For 1.3.0, the Board SHALL NOT mount the Filter button or an associated entry point. Search,
+Collapse all and Expand all SHALL remain available. Working filtering belongs to the separate
+`add-board-filtering` change and is not required to complete this redesign.
+
+#### Scenario: Inspect release navigation
+
+- **WHEN** the Board is opened in 1.3.0
+- **THEN** no Filter control is present in the DOM or accessibility tree
+- **AND** search and both collapse controls remain usable
+
+### Requirement: UI actions use sentence case without changing identifiers
+
+Every extension-owned button/menu label, tooltip and matching accessible name SHALL use sentence
+case in its source display string, without CSS case transformation. Workflow and Project action
+identifiers SHALL remain separate from their capitalised display labels. Commands, prompts,
+protocol/storage values, change names, label values, file/spec names and rendered code SHALL retain
+their original spelling. Literal data choices SHALL not be rewritten as UI prose.
+
+#### Scenario: Display a workflow without recasing its command
+
+- **WHEN** a workflow action is displayed and activated
+- **THEN** its label and matching accessible name use sentence case
+- **AND** its lowercase dispatch identifier and prompt text remain unchanged
+
+### Requirement: Every view has fixed top and bottom bars
+
+The board, change view and project page SHALL each show a top bar and a bottom bar that stay visible
+while the content between them scrolls.
+
+#### Scenario: Apply the every view has fixed top and bottom bars constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+The bars SHALL fill the viewport width, and the content SHALL scroll without horizontal page
+overflow. Opening a modal dialog SHALL dim the bars with the rest of the viewport.
+
+In Change, the order SHALL be title row, Goal, Labels, artefact tabs, then document/tasks content.
+In Project, the order SHALL be title row, optional notices, Planning root, artefact tabs, then
+document content. In both document views, only the title row and footer SHALL remain outside the
+shared scroller. Each toolbar SHALL follow the properties and stick to the scroller's top once
+reached, with an opaque panel background. The tablist SHALL be outside the document/tasks region
+carrying `role="tabpanel"` and its controlled id. Tabs and that panel SHALL retain their reciprocal
+ARIA links, keyboard focus and ordinary-render scroll retention.
+
+Board, Change and Project SHALL use one 16px gap from the fixed header's content edge to the first
+scrolling row, supplied by header bottom padding alone. Scroller top padding and the Change body top
+margin SHALL be zero. Sticky tabs SHALL use `top: 0` without a gap above them; properties-to-tabs
+spacing SHALL be 16px. Horizontal/bottom padding and fixed footer behaviour SHALL remain unchanged.
+
+#### Scenario: Scroll a long board
+
+- **WHEN** the board's content is taller than the viewport and the user scrolls it
+- **THEN** the top bar and bottom bar stay in place and every card and section stays reachable
+
+#### Scenario: Scroll a long document
+
+- **WHEN** the user scrolls a long document in the change view
+- **THEN** the change name and bottom bar stay fixed, and the artefact tabs stick above file content
+  once their toolbar reaches the scroller top
+
+#### Scenario: Long uncapped metadata on a phone
+
+- **WHEN** a 360×640 Change view shows a goal of several hundred characters
+- **THEN** the full Goal/Labels scroll with document/task content in the existing content region
+- **AND** the title and footer stay visible, and every document remains reachable
+- **AND** artefact tabs follow Labels in the scroller and become sticky when reached
+- **AND** no inner goal-height cap is introduced
+
+#### Scenario: Scroll a long project document
+
+- **WHEN** the user scrolls a long Config document or an expanded project spec
+- **THEN** Project's properties scroll away while the project title and footer remain visible
+- **AND** Config/Specs tabs stick flush to the scroller's top once reached
+- **AND** the document's final content remains reachable
+
+#### Scenario: Switch tabs after scrolling
+
+- **WHEN** the user switches artefact tabs after scrolling beyond the properties in either view
+- **THEN** the selected content remains reachable beneath the sticky toolbar, including short or
+  loading documents
+- **AND** switching tabs in either document view aligns the selected document immediately beneath
+  tabs pinned flush to the scroller top, including returning to the initial tab
+- **AND** a saved whole-page tab offset does not bring properties back above the toolbar
+- **AND** theme changes and ordinary updates preserve mounted focus and scroll
+
+#### Scenario: Enter a document view before choosing another tab
+
+- **WHEN** the user first enters Project or Change in a context
+- **THEN** properties are visible above the tabs
+- **AND** selecting another tab and returning to the initial tab uses the same pinned document-start
+  position in both views, including short, empty or loading content
+- **AND** the tablist and controlled panel keep their accessibility links and keyboard focus
+
+### Requirement: Bottom bars put utilities left and actions right
+
+Each bottom bar SHALL place utility controls at its left end and action controls at its right end.
+
+#### Scenario: Apply the bottom bars put utilities left and actions right constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+The board SHALL show settings, help and refresh at the left, and Archive all then New change at the
+right. Change SHALL show delete, refresh, then a muted absolute refresh date/time at the left, and
+workflows at the right with the primary last. Project SHALL show refresh at the left; its right-side
+authoring controls SHALL remain absent while their release constant is false.
+
+At Board/Change widths up to 640 CSS pixels, the refresh time SHALL be hidden, restoring above that
+width without a read. Compact horizontal metrics and 4px group gaps SHALL remain. Fine-pointer
+controls SHALL retain the one-row 360px reference layout. Coarse-pointer controls SHALL preserve the
+44px minimum, wrapping groups when necessary rather than shrinking hit areas. Labels, keyboard
+focus, action order and all arrow-menu destinations SHALL remain. Larger text or smaller widths
+SHALL wrap rather than clip.
+
+#### Scenario: Narrow Change footer
+
+- **WHEN** Change is 360px wide at the reference text scale
+- **THEN** its timestamp is hidden and fine-pointer utilities and actions retain their one-row
+  layout
+- **AND** touch controls wrap if necessary to retain their minimum targets
+- **WHEN** the panel grows beyond 640px
+- **THEN** the retained refresh time is visible again without another read
+
+#### Scenario: Compare the board and change view
+
+- **WHEN** a user opens a change from the board
+- **THEN** Refresh stays bottom left and the bottom-right actions switch from Archive all and New
+  change to the change's workflows
+
+#### Scenario: Open the project page
+
+- **WHEN** the user opens Project
+- **THEN** its bottom bar shows Refresh at the left and no deferred authoring controls
+
+### Requirement: Bottom bar controls have equal vertical spacing
+
+Every bottom bar SHALL leave 12 CSS pixels above its control row and 12px below it, plus the
+applicable bottom safe-area reservation. A one-pixel separator SHALL remain immediately above the
+bar without adding height to it.
+
+#### Scenario: Show one control row
+
+- **WHEN** the bar has one control row and no applicable safe-area inset
+- **THEN** its controls have equal 12px top and bottom spacing and the separator remains visible
+
+#### Scenario: Wrap controls at narrow widths
+
+- **WHEN** controls wrap at a narrow viewport width
+- **THEN** the first row has 12px above it and the last row has 12px plus the applicable safe area
+  below it
+- **AND** all controls remain reachable without horizontal page overflow
+
+### Requirement: The board top bar shows identity, counts and the search row
+
+The board's top bar SHALL show the project name control at the left and the active change and task
+counts at the right. Below them, a search row SHALL hold the search field, filling the remaining
+width, followed by icon buttons with accessible names and tooltips `Collapse all` and `Expand all`.
+The hidden Filter control SHALL not be mounted in 1.3.0. The top bar SHALL contain no other
+controls. An absent-root setup alert MAY precede these rows and SHALL direct the user to Settings.
+
+#### Scenario: Open the board
+
+- **WHEN** the board loads for a project with changes
+- **THEN** the top bar shows the project name, the counts, and the search row with search,
+  `Collapse all` and `Expand all`, with no Filter control
+- **AND** settings, help, refresh, `Archive all` and `New change` appear only in the bottom bar
+
+### Requirement: Archive all drops its label at phone widths
+
+When the viewport is narrower than 480 CSS pixels, `Archive all` SHALL show only its icon, keeping
+its accessible name and tooltip. Other labelled bar controls SHALL keep their labels.
+
+#### Scenario: Open the board on a phone
+
+- **WHEN** the board is shown in a viewport 390 CSS pixels wide
+- **THEN** `Archive all` shows only its archive icon and keeps the accessible name `Archive all`
+- **AND** `New change` keeps its label
+
+### Requirement: Stage sections collapse and expand
+
+Each board section heading SHALL be a disclosure control that collapses or expands its section and
+reports its state to assistive technology. A collapsed section SHALL keep its heading and count.
+`Collapse all` SHALL collapse every section and `Expand all` SHALL expand every section, Archived
+included. Without saved state, Planning, Ready, In progress and Complete SHALL start expanded and
+Archived SHALL start collapsed.
+
+#### Scenario: Collapse a section
+
+- **WHEN** the user activates the In progress heading
+- **THEN** its cards hide, its heading and count stay visible, and the heading reports collapsed
+
+#### Scenario: Collapse and expand everything
+
+- **WHEN** the user activates `Collapse all` and then `Expand all`
+- **THEN** every section collapses, then every section, Archived included, expands
+
+### Requirement: Persistent warnings use banners and transient feedback uses toasts
+
+Alerts SHALL share one SDK banner treatment.
+
+#### Scenario: Apply the persistent warnings use banners and transient feedback uses toasts constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Warnings SHALL prefix their title with a warning icon; errors SHALL prefix it with a stop icon and
+use the semantic error background. Commands SHALL appear as inline code nodes. All alert colours
+SHALL come from theme tokens. Card goals SHALL use the same text size as artefact counts, with the
+shared small set of SDK-aligned text sizes.
+
+Banners SHALL be reserved for missing project setup, missing skills, outdated OpenSpec versions and
+failed version checks. Missing-skills guidance SHALL appear only in Project, not the Board. Board's
+project caret and the header back buttons SHALL use the same helper, ghost variant and muted
+semantic colour. Board listing, summary, archived, task, document and Change refresh failures SHALL
+use host-native error toasts, not per-view error panels or field warnings. Save confirmations and
+uncertain-save feedback SHALL use the same channel. Existing Refresh controls SHALL remain available
+after content is hidden or unavailable. A successful change summary or archived-list read SHALL
+update the footer's context-scoped refresh time; failed reads and ordinary renders SHALL NOT advance
+it. Board SHALL use that same muted absolute-time element, advancing only after its primary listing
+and summary batch complete without failures. Context replacement SHALL clear it; failed or partial
+reads, metadata writes and ordinary renders SHALL NOT advance it. No polling or timer is required.
+
+#### Scenario: Recover a failed read
+
+- **WHEN** a board or change read fails and its retry succeeds
+- **THEN** a native toast reports the failure and Refresh can recover without an error-panel gap
+
+### Requirement: Collapse state is saved per project
+
+The viewer SHALL save each section's collapse state in extension storage per project and OpenSpec
+root whenever the user changes it, and restore it when the viewer enters that project's context,
+including after reopening the panel or returning from another project. Refresh SHALL keep the
+current state without reading storage again. Long project paths SHALL be supported. A failure to
+read or save SHALL leave the board usable with the defaults or the current state.
+
+#### Scenario: Refresh keeps collapse state
+
+- **WHEN** the user collapses Planning and then activates refresh
+- **THEN** Planning stays collapsed after the board reloads
+
+#### Scenario: Project with a long path
+
+- **WHEN** the project's directory and root paths together exceed 128 characters and the user
+  collapses Ready, then reopens the panel
+- **THEN** Ready is still collapsed
+
+#### Scenario: Return to a project
+
+- **WHEN** the user collapses Ready in project A, opens project B, then returns to project A
+- **THEN** project B shows its own saved or default state, and project A shows Ready collapsed
+
+### Requirement: Search shows matching sections without changing saved state
+
+Search SHALL match cards by name, goal and labels. While the search field has text, each section
+with at least one matching card SHALL show expanded, and each section without matches SHALL show
+collapsed with a count of zero. Clearing the search SHALL restore every section to its saved state.
+Search SHALL NOT change the saved state.
+
+#### Scenario: Search reaches a collapsed section
+
+- **WHEN** Archived is collapsed and the user types part of an archived change's name
+- **THEN** Archived shows expanded with the matching card
+- **AND** clearing the search collapses Archived again
+
+### Requirement: Field rows use compact shared spacing
+
+Change, Project, Settings and New change SHALL use 8 CSS pixel gaps within field groups and 16 CSS
+pixel gaps between sections, including visible warnings and following fields. Hidden warnings SHALL
+leave no extra gap. Document properties SHALL retain 16 CSS pixels before the artefact toolbar. SDK
+field internals SHALL remain unchanged.
+
+#### Scenario: Compare property groups
+
+- **WHEN** Change shows Goal and Labels and Project shows Planning root
+- **THEN** both groups have 8px field gaps and a 16px gap before their artefact toolbar
+- **AND** SDK spacing inside each field remains unchanged
+
+#### Scenario: Compare dialogue field groups
+
+- **WHEN** Settings shows its preferences and About version fields, and New change shows name and
+  goal
+- **THEN** consecutive rows within each field group have an 8px gap
+- **AND** headings, groups and footer sections remain separated by 16px
+- **AND** SDK label/input spacing and descriptions remain unchanged
+
+#### Scenario: Distinguish Settings heading levels without extra gaps
+
+- **WHEN** Settings shows Extension, OpenSpec and About beneath its root title
+- **THEN** the root retains native dialog-title styling and the peer section headings use consistent
+  section styling rather than browser-default heading sizing or margins
+- **AND** section headings and following groups keep the shared 16px spacing without extra heading
+  gaps
+- **AND** field groups retain their 8px spacing and ordinary updates retain mounted controls and
+  focus
+
+#### Scenario: Show and hide a warning above fields
+
+- **WHEN** Project or Settings About shows a warning above a field group
+- **THEN** the warning and field group have a 16px gap
+- **AND** hiding the warning removes its layout space without doubling the remaining section gap
+
+#### Scenario: Retain spacing through ordinary updates
+
+- **WHEN** these field groups receive theme or data updates, or their view is reopened
+- **THEN** the 8px field gaps and 16px section gaps remain
+- **AND** ordinary updates retain mounted controls and keyboard focus
+
+### Requirement: Artefact tabs retain visible edges and focus feedback
+
+Change and Project artefact tabs SHALL show complete selected borders and visible keyboard focus
+feedback without clipping their corners. Tab tracks SHALL retain standard padding and horizontal
+scrolling, with every tab reachable at narrow widths and larger user text scales.
+
+#### Scenario: Inspect the first selected tab
+
+- **WHEN** the first artefact tab is selected in either document view
+- **THEN** its border and corner treatment are visible on all sides
+
+#### Scenario: Navigate an overflowing tab strip
+
+- **WHEN** keyboard navigation selects tabs in a strip wider than the available space
+- **THEN** selected tabs remain reachable with visible focus feedback
+- **AND** the strip scrolls horizontally without horizontal page overflow
+
+### Requirement: Workflow groups share consistent gaps
+
+Workflow groups on cards and in the Change footer SHALL have 6 CSS pixels between groups. Footers at
+widths up to 640px SHALL use 4px. Each split button SHALL remain joined to its own dropdown.
+Existing ordering and keyboard access SHALL remain; coarse-pointer minimum targets SHALL take
+precedence over retaining one footer row.
+
+#### Scenario: Compare card and Change workflows
+
+- **WHEN** a card and a Change footer wider than 640px show multiple workflow groups
+- **THEN** groups have 6px gaps and there is no gap inside a split button
+
+#### Scenario: Fit the narrow footer
+
+- **WHEN** a 360px Change view shows its workflow groups at the reference text scale
+- **THEN** groups have 4px gaps and fine-pointer controls fit beside utilities on one row
+- **AND** touch controls, larger text or smaller widths wrap as needed without reducing targets or
+  clipping controls
+
+### Requirement: Touch navigation returns focus without entering Search
+
+On a touch device, successful deletion and Back from a Change view with no available return card
+SHALL focus the existing Project and specs control instead of Search changes. Touch SHALL mean a
+host-reported coarse pointer or phone. Without a device report, existing focus behaviour SHALL
+remain unchanged.
+
+#### Scenario: Delete on a touch device
+
+- **WHEN** a user confirms deletion and the board returns on a touch device
+- **THEN** focus moves to Project and specs without focusing Search
+- **AND** the originating board's search text and normal post-delete refresh remain unchanged
+
+#### Scenario: Back when the card has left the board
+
+- **WHEN** a touch user leaves Change and its card is no longer available
+- **THEN** focus moves to Project and specs instead of Search
+
+#### Scenario: Return to an available card
+
+- **WHEN** the return card remains available
+- **THEN** Back restores that card's focus on touch and non-touch devices
+
+#### Scenario: Fine pointer or absent report
+
+- **WHEN** deletion succeeds or Back has no available card on a fine-pointer device or without a
+  device report
+- **THEN** Search receives focus as before
+
+#### Scenario: Intentionally search
+
+- **WHEN** a touch user activates Search directly
+- **THEN** it receives focus and accepts input normally
+
+### Requirement: Modal dialogues fit above the keyboard
+
+An open native modal dialogue SHALL fit within the frame region not covered by the on-screen
+keyboard. When its contents exceed that region, they SHALL scroll so inputs and actions remain
+reachable. New change SHALL retain its content, focus policy, validation, Cancel, Escape and scoped
+creation behaviour.
+
+#### Scenario: Full-height phone frame
+
+- **WHEN** a 390×844 frame stays full height with New change open and a reported 336px keyboard
+- **THEN** the dialogue's visible lower edge stays at or above y 508
+- **AND** Create and Cancel remain reachable by scrolling within the dialogue if required
+
+#### Scenario: Short visible region
+
+- **WHEN** the visible region cannot contain all dialogue content at the user's text size
+- **THEN** the dialogue scrolls rather than placing its actions permanently under the keyboard
+- **AND** focusing or typing does not create a change
+
+#### Scenario: Close the keyboard
+
+- **WHEN** the keyboard closes
+- **THEN** the dialogue returns to ordinary available-height layout without losing its draft
+
+### Requirement: Keyboard compensation excludes host-resized space
+
+Keyboard compensation SHALL exclude the space already removed by the host shrinking the frame at the
+same width. A fully keyboard-resized frame SHALL receive no second lift. Device reports and frame
+resizes SHALL both update the layout, regardless of their arrival order.
+
+#### Scenario: Report before resize
+
+- **WHEN** the host reports a 336px keyboard over a 390×844 frame and then resizes it to 390×508
+- **THEN** the resulting keyboard compensation is zero and the dialogue is not compressed twice
+
+#### Scenario: Resize before report
+
+- **WHEN** the host resizes a 390×844 frame to 390×508 before reporting its 336px keyboard
+- **THEN** the resulting compensation is also zero
+
+#### Scenario: Partial resize after the report
+
+- **WHEN** a keyboard covers 336px and the host has removed only 100px through resizing
+- **THEN** the remaining 236px is treated as covered
+
+#### Scenario: Smaller closed frame
+
+- **WHEN** a non-keyboard layout change reduces the closed frame by less than the later keyboard
+  height and the keyboard then covers that full frame
+- **THEN** the smaller closed size is used and the full reported overlap is compensated
+
+#### Scenario: Unknown closed size
+
+- **WHEN** the frame opens with the keyboard up or changes width while the keyboard is up
+- **THEN** the reported overlap is treated as covering the frame until comparable size evidence
+  exists
+- **AND** content remains scrollable rather than assuming the keyboard covers nothing
+
+#### Scenario: Device report absent
+
+- **WHEN** the host supplies no device metrics
+- **THEN** ordinary dialogue layout is preserved without inferred keyboard offsets
+
+### Requirement: Coarse-pointer controls have usable touch targets
+
+On coarse pointers, extension-owned buttons, split arrows, text inputs, tabs, disclosures, switches
+and menu or choice items SHALL have visible interactive targets at least 44 CSS pixels high and
+wide. Fine-pointer sizing SHALL remain unchanged. Larger user text SHALL not be constrained to a
+fixed 44px height.
+
+#### Scenario: Inspect phone views
+
+- **WHEN** Board, Change, Project or their dialogues are shown at 390×844 with a coarse pointer and
+  14px root text
+- **THEN** their visible interactive controls meet the 44×44px minimum
+- **AND** split arrows and adjacent primary buttons remain separate usable targets
+
+#### Scenario: Reveal menus and disclosures
+
+- **WHEN** a touch user opens More, a destination menu or a document disclosure
+- **THEN** its interactive targets also meet the minimum
+- **AND** closed or deliberately collapsed content is not treated as a visible target
+
+#### Scenario: Partially clipped target
+
+- **WHEN** a non-scrolling ancestor clips part of a control
+- **THEN** the remaining interactive area, not its unclipped box, must meet the minimum
+- **AND** the implementation does not hide a failing target to satisfy the check
+
+#### Scenario: Larger text and narrow width
+
+- **WHEN** root text grows above the reference size or the viewport narrows to 320px
+- **THEN** controls can grow and footer groups can wrap without clipping or horizontal page overflow
+- **AND** every tab, menu destination and document end remains reachable
+
+#### Scenario: Fine-pointer presentation
+
+- **WHEN** the same view uses a fine pointer
+- **THEN** existing compact sizing and text scaling remain unchanged
+
+### Requirement: Bottom controls reserve the reported safe area
+
+With the keyboard closed, bottom bars SHALL add the reported bottom inset to ordinary spacing unless
+the Android phone/tablet panel host already reserves it. Absent or zero insets SHALL add no space.
+An open keyboard SHALL suppress the extra inset. Updates SHALL retain mounted controls, scroll and
+focus.
+
+#### Scenario: Phone home indicator
+
+- **WHEN** a non-Android host reports a 34px bottom inset with the keyboard closed
+- **THEN** the bar reserves that inset beneath its ordinary 12px bottom spacing
+- **AND** no bottom action occupies the reported home-indicator region
+
+#### Scenario: Android panel drawer already reserves the inset
+
+- **WHEN** an Android phone or tablet panel host reserves and reports a bottom inset
+- **THEN** Board, Change and Project retain ordinary 12px footer bottom spacing
+- **AND** the extension does not reserve the same inset again
+
+#### Scenario: Android page or desktop context
+
+- **WHEN** an Android browser opens a page surface or the host reports a desktop context
+- **THEN** a reported bottom inset retains its ordinary safe-area handling
+- **AND** the panel-drawer exception does not apply
+
+#### Scenario: Keyboard replaces the indicator region
+
+- **WHEN** the keyboard opens while the host still reports a bottom inset
+- **THEN** keyboard layout does not also add the closed-keyboard safe-area padding
+
+#### Scenario: Rotate or return to desktop
+
+- **WHEN** a later report changes the bottom inset or reports zero
+- **THEN** spacing updates without remounting controls or reading board data
+- **AND** Android panels keep ordinary spacing while non-Android bars reserve the new inset
+
+#### Scenario: Device report absent
+
+- **WHEN** the host supplies no device metrics
+- **THEN** footer bottom spacing remains 12px without an inferred inset

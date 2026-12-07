@@ -1,57 +1,96 @@
 # OpenSpec for OpenChamber
 
-A kanban board for the OpenSpec changes in your OpenChamber project or worktree. See each change's
-stage, artefacts and task progress in one place, create or delete changes, and kick start the next
-workflow step.
+A GUI for [OpenSpec](https://openspec.dev) in OpenChamber. Pass changes to an agent and follow them
+from an idea to implementation.
 
-![OpenSpec board grouping changes by stage, with task progress and workflow actions.](docs/images/board-view.jpg)
-![OpenSpec change detail showing the selected Specs tab and its specification.](docs/images/change-view.jpg)
-
-This extension is simply another way to use OpenSpec, without adding planning features or
-conventions of its own. OpenSpec's own CLI and skills remain the core.
-
-Contributions that keep this extension in step with OpenSpec or take advantage of it's additional
-features are welcome.
+![The fictional Fart Atlas project, with changes grouped by stage and task progress.](docs/images/board-view.jpg)
+![A Fart Atlas change with its goal, labels and proposal open.](docs/images/change-view.jpg)
 
 ## Get started
 
-1. Install the [OpenSpec CLI](https://openspec.dev/docs/installation) on the OpenChamber server
-   (tested with 1.13.1 and 2.1.0).
-2. Run `openspec config profile`. Keep the core workflows, add **verify**, and choose skills
-   delivery.
-3. In your project, run `openspec init --tools opencode`.
-4. In OpenChamber, open **Settings > Extensions** and add
-   `https://github.com/jaythomasonprojects/openchamber-openspec.git`. Its service runs `openspec`
-   with your user access, and the `sessions` permission lets it start sessions for worktree Apply
-   and bulk archiving. If you trust that, choose **Allow and enable**.
-5. Open the **OpenSpec** rail panel, or find it under **Extension pages**.
+Requires:
 
-The board's help button opens the OpenSpec quickstart. For ~ x2 faster loads, run
-`openspec config set telemetry.enabled false`, since telemetry can slow down every CLI call.
+- OpenChamber 2.7.3 or later
+- OpenSpec CLI 2.0 or later
+- Node.js 22.20 or later, for the npm install
 
-## Planning across worktrees
+1. Install OpenSpec on the machine that runs OpenChamber:
 
-Commit your `openspec/` directory and worktrees pick up changes through Git like any other file.
-**Run in new worktree** starts from your project's default base, so commit the change there first.
+   ```sh
+   npm install --global @fission-ai/openspec@latest
+   ```
 
-Optionally, to share uncommitted planning between worktrees, use your project's setup hook to link
-each worktree's `openspec/` to the main checkout's. The board follows the link but does not create
-or repair it.
+2. In OpenChamber's **Settings > Extensions**, add
+   `https://github.com/jaythomasonprojects/openchamber-openspec.git`.
+3. Choose **Allow and enable** if you trust the requested permissions:
+   - `prompt`: prepare workflows in the current chat.
+   - `sessions`: read session activity and start workflow sessions or worktrees.
+   - `model`: generate goals and labels with your Small Model.
+   - `service` (`exec: openspec`): run the CLI with your full user access.
+4. Open **OpenSpec** in the rail or under **Extension pages**.
+5. Open the board's **Settings**, choose your **Workflows** and click **Apply**. These apply to
+   every project on this OpenChamber server. Core workflows stay selected; add **Verify change** if
+   you want a verification step.
+6. Without an OpenSpec root, choose **Set up OpenSpec** in the same Settings dialog. For an existing
+   project, use **Sync** on the Project page instead.
 
-## Develop
+## Making a change
 
-Requires Node 22.13+, npm and the OpenSpec CLI. Run `npm ci`, `npx playwright install chromium`,
-then `npm run check`. OpenChamber does not build extensions on install, so rebuild, then disable and
-re-enable the extension to restart its service. More detail is in `AGENTS.md`.
+1. Create a change with **New change**.
+2. Choose **Explore** to think it through, or **Propose** to prepare a plan.
+3. Follow the change and its linked session activity on the board.
+4. Choose **Apply** to implement the plan. Using **New worktree**? Commit the change first. A new
+   worktree only gets files already committed on your base branch.
+5. Once complete, choose **Verify**, if enabled, to check the implementation against the plan.
+6. Choose **Archive** to finish the change.
 
-GitHub Actions runs the suite natively on Windows and macOS with Node 24 and OpenSpec 2.1.0. Linux
-verification remains local. Docker is not required for the suite. Each job runs the full suite
-against the npm installation, then checks the standalone executable with the focused installed-CLI
-test. The selected command and installation type are checked so one installation cannot hide a
-broken launch of the other.
+A workflow button prepares a draft in the current chat for you to send. Its arrow offers **New
+chat**; **Apply** also offers **New worktree**.
 
-Validate workflow changes on a separate testing branch: temporarily add that exact branch to the
-push filter in `.github/workflows/verify.yml`, push, and inspect results with `gh run list`,
-`gh run watch` and `gh run view --log-failed`. Repeat until both platforms pass the candidate
-revision. Restore only the `dev`/`main` push and pull-request targets before merging into `dev`,
-then check its resulting run. The temporary branch rule is not part of the permanent workflow.
+## The tour
+
+**Board.** Changes grouped by stage, with task progress and workflow actions. Search changes,
+collapse stages, or use **Archive all** for completed changes. Use **Refresh** after agent edits.
+
+**Change view.** Read planning documents and tasks. Edit **Goal** and **Labels**, or generate them
+with your Small Model.
+
+**Project page.** Select the caret beside the project name to see project-wide OpenSpec **Config**
+and **Specs**. **Sync** runs `openspec update` for the saved workflows and verifies the installed
+skills. With no tools or skills configured, update cannot install missing skills: the panel reports
+that limitation and keeps the guidance, without initialising the existing root. Apply and Sync
+refresh skills without reloading the board; initial setup loads the new board.
+
+Having trouble?
+[Raise an issue](https://github.com/jaythomasonprojects/openchamber-openspec/issues).
+
+## Contribute
+
+Use Node 22.20+, npm and OpenSpec. Run `npm ci`, `npx playwright install chromium`, then
+`npm run check`. After extension changes, run `npm run build`, update the installation, then
+**Disable** and **Enable** it to restart the service. See [AGENTS.md](AGENTS.md).
+
+### Release features
+
+Maintainers select features in [src/release-features.json](src/release-features.json): true makes
+the UI available; false hides it. Board filtering, Project authoring and Work Status are all hidden
+for 1.3.0. These are source-controlled release choices, not runtime preferences or automatic
+activation at a target version. The board, linked session activity and read-only Project documents
+remain available.
+
+Work Status also requires a manual manifest edit. While `workStatus` is false, omit
+`openchamber.contributes.statusSection` from `package.json`. To enable it, restore
+`{ "entry": "panel/status.html", "title": "OpenSpec", "height": 160, "requiresProject": true }`; the
+unconditional manifest test checks consistency with the flag. Retain the status source, HTML, bundle
+and build command while hidden.
+
+Before re-enabling any feature, review its implementation, rebuild with `npm run build`, run its
+applicable enabled-feature tests and accept its visible behaviour in the development host. Update
+the installation and restart the extension as above. Named disabled-feature test skips do not
+establish acceptance of the retained implementation.
+
+To try a build beside the released extension on the same host, use a separate copy of the checkout.
+In its `package.json`, change `name` and `openchamber.contributes.panel.id` (and the panel's
+`name`), for example to `openchamber-openspec-dev` and `openspec-board-dev`. Then run
+`npm run build` and install that copy. The panel reads its id from the manifest, so the copy links
+its own sessions and opens its own board.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, createServer } from "node:http";
 import {
   chmod,
   mkdir,
@@ -8,17 +8,1608 @@ import {
   readdir,
   realpath,
   rename,
+  stat,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import test from "node:test";
+import { join, relative } from "node:path";
+import test, { after } from "node:test";
+import fsPromises from "node:fs/promises";
+import childProcess from "node:child_process";
+import { parse as parseYaml } from "yaml";
 import { parseManifestJson } from "@aiworker/sdk/schemas";
-import { createOpenSpecService, runOpenSpec } from "../service/main.js";
-import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
+import {
+  createOpenSpecService,
+  runOpenSpec,
+  resolveWindowsCommand,
+  resolveOpenSpecLaunch,
+} from "../service/main.js";
+import {
+  fixtureChange,
+  isolateHome,
+  runFixtureCommand,
+  withProjects,
+} from "./helpers/openspec.mjs";
+import releaseFeatures from "../src/release-features.json" with { type: "json" };
+
+after(await isolateHome());
+const coreProfile = {
+  name: "core",
+  workflows: ["propose", "explore", "apply", "update", "sync", "archive"],
+};
 const tempDirectory = await realpath(tmpdir());
+
+test("project config presence honours primary fallback and safe linked planning scopes", async () => {
+  await withProjects(async (main, replacement) => {
+    const checkout = await mkdtemp(join(tempDirectory, "openspec-config-checkout-"));
+    await symlink(join(main, "openspec"), join(checkout, "openspec"), "dir");
+    try {
+      const primary = join(main, "openspec", "config.yaml"),
+        fallback = join(main, "openspec", "config.yml");
+      await rm(primary);
+      await withService(
+        async (url) => {
+          const post = async (path, body = {}) =>
+            (
+              await fetch(`${url}${path}`, {
+                method: "POST",
+                headers: { authorization: "Bearer test-token" },
+                body: JSON.stringify({ directory: checkout, expectedRoot: checkout, ...body }),
+              })
+            ).json();
+          const listing = await post("/changes");
+          const scope = { expectedPlanning: listing.planning };
+          assert.deepEqual(await post("/project/config", scope), {
+            root: checkout,
+            planning: listing.planning,
+            config: null,
+          });
+          await writeFile(fallback, "schema: spec-driven\n");
+          assert.equal((await post("/project/config", scope)).config, "config.yml");
+          await writeFile(primary, "schema: spec-driven\n");
+          await rm(fallback);
+          await symlink(join(main, "missing"), fallback, "file");
+          assert.equal(
+            (await post("/project/config", scope)).config,
+            "config.yaml",
+            "valid primary must not inspect broken fallback",
+          );
+          await rm(primary);
+          assert.equal((await post("/project/config", scope)).error.code, "BAD_CONFIG_PATH");
+          await rm(fallback);
+          for (const candidate of [primary, fallback]) {
+            await mkdir(candidate);
+            assert.equal((await post("/project/config", scope)).error.code, "BAD_CONFIG_PATH");
+            await rm(candidate, { recursive: true });
+            await writeFile(join(main, "outside.yaml"), "private");
+            await symlink(join(main, "outside.yaml"), candidate, "file");
+            assert.equal((await post("/project/config", scope)).error.code, "BAD_CONFIG_PATH");
+            await rm(candidate);
+          }
+          await rm(join(checkout, "openspec"));
+          await symlink(join(replacement, "openspec"), join(checkout, "openspec"), "dir");
+          assert.equal((await post("/project/config", scope)).error.code, "PLANNING_CHANGED");
+        },
+        async (directory) => ({ ok: true, value: { root: { path: directory }, changes: [] } }),
+      );
+    } finally {
+      await rm(checkout, { recursive: true, force: true });
+    }
+  });
+});
+
+test("project authoring skills extends discovery without losing core workflow skills", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-authoring-skills-"));
+  const home = process.env.HOME,
+    xdg = process.env.XDG_CONFIG_HOME;
+  process.env.HOME = join(root, "home");
+  process.env.XDG_CONFIG_HOME = join(root, "xdg");
+  try {
+    await withService(async (url) => {
+      const read = async () =>
+        (
+          await fetch(`${url}/project/skills`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root }),
+          })
+        ).json();
+      assert.deepEqual(await read(), { location: "none", skills: [], profile: coreProfile });
+      for (const [base, skill] of [
+        [join(root, ".opencode"), "openspec-create-config"],
+        [join(process.env.HOME, ".agents"), "openspec-update-config"],
+        [join(root, ".agents"), "openspec-propose"],
+      ]) {
+        await mkdir(join(base, "skills", skill), { recursive: true });
+        await writeFile(join(base, "skills", skill, "SKILL.md"), "# Skill");
+      }
+      assert.deepEqual(await read(), {
+        location: "both",
+        skills: ["openspec-propose", "openspec-create-config", "openspec-update-config"],
+        profile: coreProfile,
+      });
+      await rm(join(root, ".opencode"), { recursive: true });
+      assert.equal((await read()).skills.includes("openspec-create-config"), false);
+      assert.equal((await read()).skills.includes("openspec-update-config"), true);
+      assert.equal((await read()).skills.includes("openspec-verify-change"), false);
+    });
+  } finally {
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
+    if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = xdg;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Work Status counts come from one real CLI listing without status or metadata reads", async () => {
+  await withProjects(async (root) => {
+    await fixtureChange(root, "tracked", "Tracked goal");
+    await fixtureChange(root, "untracked", "Other goal");
+    await writeFile(
+      join(root, "openspec", "changes", "tracked", "tasks.md"),
+      "- [x] Done\n- [ ] Pending\n",
+    );
+    const calls = [];
+    await withService(
+      async (url) => {
+        const response = await fetch(`${url}/changes`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: root }),
+        });
+        assert.equal(response.status, 200);
+        const listing = await response.json();
+        assert.equal(listing.root, root);
+        assert.equal(typeof listing.planning, "string");
+        assert.deepEqual(
+          listing.changes.find((entry) => entry.id === "tracked"),
+          { id: "tracked", completedTasks: 1, totalTasks: 2 },
+        );
+        assert.equal(listing.changes.length, 2);
+        assert.deepEqual(calls, [["list"]]);
+        assert.equal("goal" in listing.changes[0], false);
+        assert.equal("artifacts" in listing.changes[0], false);
+      },
+      (directory, args, remaining, options) => {
+        calls.push(args);
+        return runOpenSpec(directory, args, remaining, options);
+      },
+    );
+  });
+});
+
+test("retired section summary route rejects requests without invoking the CLI", async () => {
+  const calls = [];
+  await withService(
+    async (url) => {
+      for (const body of [
+        { directory: "/tmp/absent" },
+        {
+          directory: "/tmp/absent",
+          expectedRoot: "/other",
+          expectedPlanning: "stale",
+          change: "../escape",
+        },
+      ]) {
+        const response = await fetch(`${url}/section/summary`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify(body),
+        });
+        assert.equal(response.status, 404);
+        assert.equal((await response.json()).error.code, "NOT_FOUND");
+      }
+      assert.deepEqual(calls, []);
+    },
+    async (...args) => {
+      calls.push(args);
+      throw new Error("Retired route must not invoke CLI");
+    },
+  );
+});
+
+test("settings notify allows only tooltips and reports one callback delivery failure", async () => {
+  const notices = [];
+  let fail = false;
+  await withService(
+    async (url) => {
+      const post = async (key) =>
+        (
+          await fetch(`${url}/settings/notify`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: "/selected-no-root", key }),
+          })
+        ).json();
+      assert.deepEqual(await post("tooltips"), { notified: true });
+      assert.deepEqual(notices, [{ topic: "settings-changed", data: { key: "tooltips" } }]);
+      for (const key of ["telemetry", "", null, {}, ["tooltips"]])
+        assert.equal((await post(key)).error.code, "BAD_REQUEST");
+      assert.equal(notices.length, 1);
+      fail = true;
+      assert.equal((await post("tooltips")).error.code, "NOTIFICATION_FAILED");
+      assert.equal(notices.length, 2);
+    },
+    undefined,
+    {
+      notify: async (topic, data) => {
+        notices.push({ topic, data });
+        if (fail) throw new Error("Unavailable");
+      },
+    },
+  );
+});
+
+test("board request mailbox is scoped consume-once latest-wins cancellable bounded and expires", async () => {
+  const root = await mockProject("openspec-board-request-");
+  await mkdir(join(root, "openspec", "changes", "tracked"));
+  const notices = [];
+  let now = 1_000,
+    fail = false,
+    listed = true,
+    contextRoot = root;
+  const runner = async (_directory, args) => ({
+    ok: true,
+    value:
+      args[0] === "list"
+        ? {
+            root: { path: root },
+            changes: listed ? [{ name: "tracked", completedTasks: 0, totalTasks: 0 }] : [],
+          }
+        : { root: { path: contextRoot } },
+  });
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path, body = {}) => {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              projectId: "project",
+              sessionId: null,
+              ...body,
+            }),
+          });
+          return response.json();
+        };
+        const listing = await post("/changes");
+        const scope = { expectedPlanning: listing.planning };
+        const set = (requestId, extra = {}) =>
+          post("/board-request", {
+            ...scope,
+            requestId,
+            action: "change",
+            change: "tracked",
+            ...extra,
+          });
+        assert.deepEqual(await set("one"), { requestId: "one" });
+        assert.equal(notices[0].topic, "board-request");
+        assert.equal(notices[0].data.requestId, "one");
+        assert.equal(
+          (await post("/board-request/claim", { ...scope, sessionId: "different" })).request,
+          null,
+        );
+        assert.equal((await post("/board-request/claim", scope)).request.change, "tracked");
+        assert.equal((await post("/board-request/claim", scope)).request, null);
+        await set("two");
+        await set("three", { action: "create" });
+        assert.deepEqual(await post("/board-request/cancel", { ...scope, requestId: "two" }), {
+          cancelled: false,
+        });
+        assert.equal((await post("/board-request/claim", scope)).request.requestId, "three");
+        await set("cancel-me");
+        assert.deepEqual(
+          await post("/board-request/cancel", { ...scope, requestId: "cancel-me" }),
+          { cancelled: true },
+        );
+        assert.equal((await post("/board-request/claim", scope)).request, null);
+        await set("expire");
+        now += 30_001;
+        assert.equal((await post("/board-request/claim", scope)).request, null);
+        for (const extra of [
+          { action: "unknown" },
+          { change: "../escape" },
+          { requestId: "" },
+          { sessionId: 2 },
+          { projectId: "" },
+          { expectedPlanning: "old" },
+        ])
+          assert.ok((await set("invalid", extra)).error);
+        listed = false;
+        assert.equal((await set("not-active")).error.code, "CHANGE_UNAVAILABLE");
+        listed = true;
+        await set("became-inactive");
+        listed = false;
+        assert.equal((await post("/board-request/claim", scope)).error.code, "CHANGE_UNAVAILABLE");
+        listed = true;
+        contextRoot = join(root, "openspec");
+        assert.equal((await set("wrong-root")).error.code, "ROOT_CHANGED");
+        contextRoot = root;
+        for (let index = 0; index < 32; index++)
+          assert.equal(
+            (await set(`bounded-${index}`, { sessionId: `session-${index}` })).requestId,
+            `bounded-${index}`,
+          );
+        assert.equal((await set("overflow")).error.code, "MAILBOX_FULL");
+        assert.equal(
+          (await set("replacement", { sessionId: "session-0" })).requestId,
+          "replacement",
+        );
+        now += 30_001;
+        assert.equal((await set("after-expiry")).requestId, "after-expiry");
+        await post("/board-request/cancel", { ...scope, requestId: "after-expiry" });
+        fail = true;
+        const before = notices.length;
+        const failed = await set("notify-failed");
+        assert.equal(failed.error.code, "HANDOFF_FAILED");
+        assert.equal(notices.length, before + 1);
+        assert.equal(
+          (await post("/board-request/claim", scope)).request.requestId,
+          "notify-failed",
+        );
+      },
+      runner,
+      {
+        now: () => now,
+        notify: async (topic, data) => {
+          notices.push({ topic, data });
+          if (fail) throw new Error("Lost callback");
+        },
+      },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("archived listing and documents decode real CLI and reject stale names and malformed output", async () => {
+  await withProjects(async (root) => {
+    await fixtureChange(root, "old-change", "Archived goal");
+    const target = join(root, "openspec", "changes", "archive", "2026-11-27-old-change");
+    await rename(join(root, "openspec", "changes", "old-change"), target);
+    await writeFile(
+      join(target, ".openspec.yaml"),
+      "schema: spec-driven\ngoal: Archived goal\naffected_areas: [api]\n",
+    );
+    await writeFile(join(target, "tasks.md"), "- [x] Done\n- [ ] Pending\n");
+    await withService(async (url) => {
+      const post = async (path, body = {}) =>
+        (
+          await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root, expectedRoot: root, ...body }),
+          })
+        ).json();
+      assert.equal((await post("/changes")).planningRoot, join(root, "openspec"));
+      const archived = await post("/archived");
+      assert.deepEqual(archived.changes, [
+        {
+          id: "2026-11-27-old-change",
+          completedTasks: 1,
+          totalTasks: 2,
+          goal: "Archived goal",
+          affectedAreas: ["api"],
+        },
+      ]);
+      const documents = await post("/archived/documents", { change: "2026-11-27-old-change" });
+      assert.ok(documents.documents.some((item) => item.artifactId === "tasks"));
+      assert.equal(
+        (
+          await post("/archived/document", {
+            change: "2026-11-27-old-change",
+            artifactId: "tasks",
+            selector: "tasks.md",
+          })
+        ).content,
+        "- [x] Done\n- [ ] Pending\n",
+      );
+      assert.equal(
+        (await post("/archived/documents", { change: "not-listed" })).error.code,
+        "CHANGE_UNAVAILABLE",
+      );
+      await symlink(join(root, "openspec", "config.yaml"), join(target, "escape.md"), "file");
+      assert.equal(
+        (await post("/archived/documents", { change: "2026-11-27-old-change" })).error.code,
+        "BAD_DOCUMENT_PATH",
+      );
+    });
+    await withService(
+      async (url) => {
+        const response = await fetch(`${url}/archived`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: root, expectedRoot: root }),
+        });
+        assert.equal((await response.json()).error.code, "BAD_CLI_OUTPUT");
+      },
+      async () => ({
+        ok: true,
+        value: {
+          root: { path: root },
+          changes: [{ name: "broken", completedTasks: -1, totalTasks: 0 }],
+        },
+      }),
+    );
+  });
+});
+
+test("metadata writes preserve YAML comments and keys and reject inactive targets and invalid values", async (t) => {
+  await withProjects(async (root) => {
+    await fixtureChange(root, "editable", "Original");
+    const metadata = join(root, "openspec", "changes", "editable", ".openspec.yaml");
+    await writeFile(
+      metadata,
+      "# Keep this comment\nschema: spec-driven\ncustom: kept # inline\ngoal: Original\naffected_areas: [old]\n",
+    );
+    await withService(async (url) => {
+      const post = async (path, body = {}) =>
+        (
+          await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              change: "editable",
+              ...body,
+            }),
+          })
+        ).json();
+      assert.deepEqual(await post("/metadata", { field: "goal", value: " New goal " }), {
+        goal: "New goal",
+        affectedAreas: ["old"],
+      });
+      assert.deepEqual(
+        await post("/metadata", { field: "labels", value: [" API ", "api", "Billing"] }),
+        { goal: "New goal", affectedAreas: ["api", "billing"] },
+      );
+      assert.deepEqual(await post("/metadata/get"), {
+        goal: "New goal",
+        affectedAreas: ["api", "billing"],
+      });
+      assert.match(await readFile(metadata, "utf8"), /# Keep this comment/);
+      assert.match(await readFile(metadata, "utf8"), /custom: kept # inline/);
+      const saved = await readFile(metadata, "utf8");
+      for (const [label, value] of [
+        ["empty", ""],
+        ["whitespace-only", " \t  "],
+      ]) {
+        await t.test(
+          `${label} Goal clearing stays readable through the installed CLI`,
+          async () => {
+            try {
+              const cleared = await post("/metadata", { field: "goal", value });
+              const status = await runOpenSpec(root, ["status", "--change", "editable"]);
+              assert.equal(status.ok, true, JSON.stringify(status));
+              assert.deepEqual(cleared, { goal: null, affectedAreas: ["api", "billing"] });
+              const text = await readFile(metadata, "utf8");
+              assert.deepEqual(parseYaml(text), {
+                schema: "spec-driven",
+                custom: "kept",
+                affected_areas: ["api", "billing"],
+              });
+              assert.match(text, /# Keep this comment/);
+              assert.match(text, /custom: kept # inline/);
+              assert.deepEqual(await post("/metadata/get"), {
+                goal: null,
+                affectedAreas: ["api", "billing"],
+              });
+              assert.deepEqual(await post("/metadata", { field: "goal", value: " Later goal " }), {
+                goal: "Later goal",
+                affectedAreas: ["api", "billing"],
+              });
+              const edited = await runOpenSpec(root, ["status", "--change", "editable"]);
+              assert.equal(edited.ok, true, JSON.stringify(edited));
+            } finally {
+              await writeFile(metadata, saved);
+            }
+          },
+        );
+      }
+      for (const value of [[""], [1], "api", ["   "], [false], ["api", null]])
+        assert.equal(
+          (await post("/metadata", { field: "labels", value })).error.code,
+          "BAD_METADATA",
+        );
+      assert.equal(
+        (await post("/metadata", { field: "goal", value: "two\nlines" })).error.code,
+        "BAD_METADATA",
+      );
+      assert.equal(
+        (await post("/metadata", { change: "unlisted", field: "goal", value: "No" })).error.code,
+        "CHANGE_UNAVAILABLE",
+      );
+      await rename(
+        join(root, "openspec", "changes", "editable"),
+        join(root, "openspec", "changes", "archive", "2026-11-27-editable"),
+      );
+      assert.equal(
+        (await post("/metadata", { field: "goal", value: "No" })).error.code,
+        "CHANGE_UNAVAILABLE",
+      );
+    });
+  });
+});
+
+test("metadata serialises concurrent fields across linked checkouts without blocking other changes", async () => {
+  const root = await mockProject("openspec-metadata-concurrent-");
+  const checkout = await mkdtemp(join(tempDirectory, "openspec-metadata-linked-"));
+  await symlink(join(root, "openspec"), join(checkout, "openspec"), "dir");
+  for (const change of ["editable", "independent"]) {
+    await mkdir(join(root, "openspec", "changes", change));
+    await writeFile(
+      join(root, "openspec", "changes", change, ".openspec.yaml"),
+      "goal: Original\n",
+    );
+  }
+  let releaseFirst, firstRead, secondRead;
+  const held = new Promise((resolve) => (releaseFirst = resolve));
+  const reading = new Promise((resolve) => (firstRead = resolve));
+  const overlapping = new Promise((resolve) => (secondRead = resolve));
+  const contexts = new Map();
+  try {
+    await withService(
+      async (url) => {
+        const post = async (directory, change, field, value) =>
+          (
+            await fetch(`${url}/metadata`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({ directory, expectedRoot: directory, change, field, value }),
+            })
+          ).json();
+        const goal = post(root, "editable", "goal", "Saved goal");
+        await reading;
+        const labels = post(checkout, "editable", "labels", ["api"]);
+        try {
+          assert.deepEqual(await post(root, "independent", "goal", "Independent"), {
+            goal: "Independent",
+            affectedAreas: [],
+          });
+          await Promise.race([overlapping, new Promise((resolve) => setTimeout(resolve, 100))]);
+        } finally {
+          releaseFirst();
+        }
+        const results = await Promise.all([goal, labels]);
+        assert.equal(
+          results.every((result) => !result.error),
+          true,
+          JSON.stringify(results),
+        );
+        const content = await readFile(
+          join(root, "openspec", "changes", "editable", ".openspec.yaml"),
+          "utf8",
+        );
+        assert.match(content, /goal: Saved goal/);
+        assert.match(content, /affected_areas:\n  - api/);
+      },
+      async (directory, args) => {
+        if (args[0] === "context") {
+          const count = (contexts.get(directory) ?? 0) + 1;
+          contexts.set(directory, count);
+          if (directory === root && count === 2) {
+            firstRead();
+            await held;
+          }
+          if (directory === checkout && count === 2) secondRead();
+        }
+        return {
+          ok: true,
+          value: {
+            root: { path: directory },
+            ...(args[0] === "list"
+              ? {
+                  changes: ["editable", "independent"].map((name) => ({
+                    name,
+                    completedTasks: 0,
+                    totalTasks: 0,
+                  })),
+                }
+              : {}),
+          },
+        };
+      },
+    );
+  } finally {
+    releaseFirst();
+    await rm(root, { recursive: true, force: true });
+    await rm(checkout, { recursive: true, force: true });
+  }
+});
+
+test("metadata queues release after failures and expired queued requests never write", async () => {
+  const root = await mockProject("openspec-metadata-queue-failure-");
+  const target = join(root, "openspec", "changes", "editable");
+  await mkdir(target);
+  const metadata = join(target, ".openspec.yaml");
+  await writeFile(metadata, "goal: [broken\n");
+  let contexts = 0,
+    hold = false,
+    entered;
+  const reading = new Promise((resolve) => (entered = resolve));
+  try {
+    await withService(
+      async (url) => {
+        const post = async (value) =>
+          (
+            await fetch(`${url}/metadata`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({
+                directory: root,
+                expectedRoot: root,
+                change: "editable",
+                field: "goal",
+                value,
+              }),
+            })
+          ).json();
+        const invalid = await Promise.all([post("Invalid one"), post("Invalid two")]);
+        assert.equal(
+          invalid.every((value) => value.error?.code === "BAD_METADATA"),
+          true,
+        );
+        await writeFile(metadata, "goal: Original\n");
+        contexts = 0;
+        hold = true;
+        const first = post("Expired first");
+        await reading;
+        const queued = post("Expired queued");
+        const expired = await Promise.all([first, queued]);
+        assert.equal(
+          expired.every((value) => value.error?.code === "CLI_TIMEOUT"),
+          true,
+        );
+        assert.equal(
+          expired.every((value) => value.error?.outcome === undefined),
+          true,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+        assert.equal(await readFile(metadata, "utf8"), "goal: Original\n");
+        hold = false;
+        assert.deepEqual(await post("Recovered"), { goal: "Recovered", affectedAreas: [] });
+        assert.deepEqual(await readdir(target), [".openspec.yaml"]);
+      },
+      async (_directory, args) => {
+        if (args[0] === "context" && hold && ++contexts === 2) {
+          entered();
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        return {
+          ok: true,
+          value: {
+            root: { path: root },
+            ...(args[0] === "list"
+              ? { changes: [{ name: "editable", completedTasks: 0, totalTasks: 0 }] }
+              : {}),
+          },
+        };
+      },
+      { timeoutMs: 1000 },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("metadata replacement saves content and preserves POSIX permissions where supported", async () => {
+  const root = await mockProject("openspec-metadata-mode-");
+  const target = join(root, "openspec", "changes", "editable");
+  await mkdir(target);
+  const metadata = join(target, ".openspec.yaml");
+  try {
+    await withService(
+      async (url) => {
+        const post = () =>
+          fetch(`${url}/metadata`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              change: "editable",
+              field: "goal",
+              value: "Saved",
+            }),
+          });
+        for (const mode of process.platform === "win32" ? [null] : [0o640, 0o644, 0o660]) {
+          await writeFile(metadata, "goal: Original\n");
+          if (mode !== null) await chmod(metadata, mode);
+          assert.equal((await post()).status, 200);
+          assert.equal(await readFile(metadata, "utf8"), "goal: Saved\n");
+          if (mode !== null) assert.equal((await stat(metadata)).mode & 0o777, mode);
+        }
+        await rm(metadata);
+        assert.equal((await post()).status, 200);
+        assert.equal(await readFile(metadata, "utf8"), "goal: Saved\n");
+        if (process.platform !== "win32") assert.equal((await stat(metadata)).mode & 0o777, 0o600);
+      },
+      async (_directory, args) => ({
+        ok: true,
+        value: {
+          root: { path: root },
+          ...(args[0] === "list"
+            ? { changes: [{ name: "editable", completedTasks: 0, totalTasks: 0 }] }
+            : {}),
+        },
+      }),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("manual labels accept spaces Unicode markup long strings and more than 200 distinct values", async () => {
+  const root = await mockProject("openspec-manual-labels-");
+  const target = join(root, "openspec", "changes", "editable");
+  await mkdir(target);
+  await writeFile(join(target, ".openspec.yaml"), "goal: Kept\n");
+  const longLabel = "Long Label ".repeat(100).trim();
+  const manyLabels = Array.from({ length: 205 }, (_, index) => `area ${index}`);
+  const expected = [
+    "user profiles",
+    "café/用户",
+    "<b>literal</b>",
+    longLabel.toLowerCase(),
+    "../literal",
+    ...manyLabels,
+  ];
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path, body = {}) => {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              change: "editable",
+              ...body,
+            }),
+          });
+          return { status: response.status, value: await response.json() };
+        };
+        const saved = await post("/metadata", {
+          field: "labels",
+          value: [
+            " User Profiles ",
+            "CAFÉ/用户",
+            " <B>Literal</B> ",
+            longLabel,
+            "../literal",
+            "user profiles",
+            " café/用户 ",
+            ...manyLabels,
+          ],
+        });
+        assert.equal(saved.status, 200, JSON.stringify(saved.value));
+        assert.deepEqual(saved.value, { goal: "Kept", affectedAreas: expected });
+        assert.deepEqual((await post("/metadata/get")).value, saved.value);
+        for (const value of [
+          null,
+          {},
+          "label",
+          [""],
+          [" \t "],
+          [false],
+          ["valid", 42],
+          ["valid", null],
+        ])
+          assert.equal(
+            (await post("/metadata", { field: "labels", value })).value.error.code,
+            "BAD_METADATA",
+          );
+        assert.deepEqual((await post("/metadata/get")).value.affectedAreas, expected);
+        assert.deepEqual((await post("/metadata", { field: "labels", value: [] })).value, {
+          goal: "Kept",
+          affectedAreas: [],
+        });
+      },
+      async (_directory, args) => ({
+        ok: true,
+        value:
+          args[0] === "list"
+            ? {
+                root: { path: root },
+                changes: [{ name: "editable", completedTasks: 0, totalTasks: 0 }],
+              }
+            : { root: { path: root } },
+      }),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("project version and specs use real CLI and reject unlisted specs and malformed output", async () => {
+  await withProjects(async (root) => {
+    for (const id of ["zebra", "api"]) {
+      await mkdir(join(root, "openspec", "specs", id), { recursive: true });
+      await writeFile(join(root, "openspec", "specs", id, "spec.md"), `# ${id}\n`);
+    }
+    await withService(async (url) => {
+      const post = async (path, body = {}) =>
+        (
+          await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root, expectedRoot: root, ...body }),
+          })
+        ).json();
+      assert.match((await post("/project/version")).version, /^\d+\.\d+\.\d+/);
+      assert.deepEqual((await post("/specs")).specs, ["api", "zebra"]);
+      assert.equal((await post("/spec", { id: "api" })).content, "# api\n");
+      assert.equal((await post("/spec", { id: "unlisted" })).error.code, "SPEC_UNAVAILABLE");
+      await rm(join(root, "openspec", "specs", "api", "spec.md"));
+      await symlink(
+        join(root, "openspec", "config.yaml"),
+        join(root, "openspec", "specs", "api", "spec.md"),
+        "file",
+      );
+      assert.equal((await post("/spec", { id: "api" })).error.code, "BAD_DOCUMENT_PATH");
+    });
+    for (const [path, value] of [
+      ["/project/version", { version: false }],
+      ["/specs", { root: { path: root }, specs: [{ id: "../escape" }] }],
+    ])
+      await withService(
+        async (url) => {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root, expectedRoot: root }),
+          });
+          assert.equal((await response.json()).error.code, "BAD_CLI_OUTPUT");
+        },
+        async (_cwd, args) => ({
+          ok: true,
+          value: args[0] === "context" ? { root: { path: root } } : value,
+        }),
+      );
+  });
+});
+
+test("skills reports project global both none and missing verify in disposable homes", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-skills-"));
+  const oldHome = process.env.HOME,
+    oldXdg = process.env.XDG_CONFIG_HOME;
+  process.env.HOME = join(root, "home");
+  process.env.XDG_CONFIG_HOME = join(root, "xdg");
+  await mkdir(process.env.HOME);
+  try {
+    await withService(async (url) => {
+      const read = async () =>
+        (
+          await fetch(`${url}/project/skills`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root }),
+          })
+        ).json();
+      assert.deepEqual(await read(), { location: "none", skills: [], profile: coreProfile });
+      const project = join(root, ".agents", "skills", "openspec-propose");
+      await mkdir(project, { recursive: true });
+      await writeFile(join(project, "SKILL.md"), "# Skill");
+      assert.deepEqual(await read(), {
+        location: "project",
+        skills: ["openspec-propose"],
+        profile: coreProfile,
+      });
+      const global = join(
+        process.env.XDG_CONFIG_HOME,
+        "opencode",
+        "skills",
+        "openspec-apply-change",
+      );
+      await mkdir(global, { recursive: true });
+      await writeFile(join(global, "SKILL.md"), "# Skill");
+      assert.equal((await read()).location, "both");
+      await rm(join(root, ".agents"), { recursive: true });
+      assert.deepEqual(await read(), {
+        location: "global",
+        skills: ["openspec-apply-change"],
+        profile: coreProfile,
+      });
+      assert.equal((await read()).skills.includes("openspec-verify-change"), false);
+    });
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = oldXdg;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("skills reports the global OpenSpec profile's workflows from the real CLI", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-profile-"));
+  const oldHome = process.env.HOME,
+    oldXdg = process.env.XDG_CONFIG_HOME;
+  process.env.HOME = join(root, "home");
+  process.env.XDG_CONFIG_HOME = join(root, "xdg");
+  await mkdir(process.env.HOME);
+  const config = (...args) => runFixtureCommand("openspec", ["config", ...args], { cwd: root });
+  try {
+    await withService(async (url) => {
+      const read = async () =>
+        (
+          await (
+            await fetch(`${url}/project/skills`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({ directory: root }),
+            })
+          ).json()
+        ).profile;
+      await config("set", "workflows", '["ff","verify"]');
+      assert.deepEqual(await read(), coreProfile);
+      await config("set", "profile", "custom");
+      assert.deepEqual(await read(), { name: "custom", workflows: ["ff", "verify"] });
+      for (const skill of [
+        "openspec-ff-change",
+        "openspec-continue-change",
+        "openspec-new-change",
+        "openspec-sync-specs",
+        "openspec-bulk-archive-change",
+        "openspec-onboard",
+      ]) {
+        const folder = join(root, ".agents", "skills", skill);
+        await mkdir(folder, { recursive: true });
+        await writeFile(join(folder, "SKILL.md"), "# Skill");
+      }
+      const value = await (
+        await fetch(`${url}/project/skills`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: root }),
+        })
+      ).json();
+      assert.deepEqual(value.skills, [
+        "openspec-ff-change",
+        "openspec-continue-change",
+        "openspec-new-change",
+        "openspec-sync-specs",
+        "openspec-bulk-archive-change",
+        "openspec-onboard",
+      ]);
+    });
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = oldXdg;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("skills keeps default actions only when the CLI rejects the command or has no profile", async () => {
+  for (const [cli, status, code] of [
+    [
+      { ok: false, error: { code: "OPENSPEC_ERROR", message: "unknown command", status: 422 } },
+      200,
+    ],
+    [{ ok: true, value: { featureFlags: {} } }, 200],
+    [
+      { ok: false, error: { code: "CLI_TIMEOUT", message: "timed out", status: 504 } },
+      504,
+      "CLI_TIMEOUT",
+    ],
+    [
+      { ok: false, error: { code: "CLI_UNAVAILABLE", message: "missing", status: 503 } },
+      503,
+      "CLI_UNAVAILABLE",
+    ],
+    [{ ok: true, value: { profile: "custom", workflows: "ff" } }, 502, "BAD_CLI_OUTPUT"],
+    [{ ok: true, value: { profile: [] } }, 502, "BAD_CLI_OUTPUT"],
+  ])
+    await withService(
+      async (url) => {
+        const response = await fetch(`${url}/project/skills`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: tempDirectory }),
+        });
+        const value = await response.json();
+        assert.equal(response.status, status);
+        if (status === 200) assert.equal(value.profile, null);
+        else assert.equal(value.error.code, code);
+      },
+      async () => cli,
+    );
+});
+
+test("setup installs OpenCode skills and refuses physical paths including dangling links", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-setup-"));
+  const home = await mkdtemp(join(tempDirectory, "openspec-setup-home-"));
+  // Global discovery checks other agents too, so their home overrides must stay disposable.
+  const homeVariables = [
+    "HOME",
+    "USERPROFILE",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "XDG_DATA_DIRS",
+    "XDG_CONFIG_DIRS",
+    "CODEX_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "VIBE_HOME",
+    "HERMES_HOME",
+    "AUTOHAND_HOME",
+    "GROK_HOME",
+    "SARVAM_HOME",
+    "REASONIX_HOME",
+    "FLATPAK_XDG_CONFIG_HOME",
+  ];
+  const savedEnvironment = Object.fromEntries(
+    homeVariables.map((name) => [name, process.env[name]]),
+  );
+  for (const name of homeVariables)
+    process.env[name] =
+      name === "HOME" || name === "USERPROFILE" ? home : join(home, name.toLowerCase());
+  try {
+    await withService(async (url) => {
+      const post = async (path) =>
+        (
+          await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root }),
+          })
+        ).json();
+      assert.equal((await post("/changes")).error.openspec, "absent");
+      assert.equal((await post("/setup")).root, root);
+      assert.ok((await readdir(root)).includes("openspec"));
+      const skillRoots = [join(root, ".agents", "skills"), join(home, ".agents", "skills")];
+      const installed = await Promise.all(
+        skillRoots.map(async (path) => {
+          try {
+            return (await readdir(path)).filter((name) => name.startsWith("openspec-"));
+          } catch (error) {
+            if (error.code === "ENOENT") return [];
+            throw error;
+          }
+        }),
+      );
+      assert.deepEqual(installed.flat().sort(), [
+        "openspec-apply-change",
+        "openspec-archive-change",
+        "openspec-explore",
+        "openspec-propose",
+        "openspec-sync-specs",
+        "openspec-update-change",
+      ]);
+      const installedRoot = skillRoots[installed.findIndex((names) => names.length > 0)];
+      assert.match(
+        await readFile(join(installedRoot, "openspec-apply-change", "SKILL.md"), "utf8"),
+        /openspec-apply-change/,
+      );
+      assert.equal((await post("/setup")).error.code, "SETUP_REFUSED");
+      await rm(join(root, "openspec"), { recursive: true });
+      await symlink(join(root, "absent"), join(root, "openspec"), "dir");
+      assert.equal((await post("/changes")).error.openspec, "present");
+      assert.equal((await post("/setup")).error.code, "SETUP_REFUSED");
+    });
+    const script = join(root, "fake-cli");
+    await writeFile(
+      script,
+      "#!/usr/bin/env node\nif(process.argv.includes('--json')) process.exit(9); process.stdout.write('plain text');\n",
+    );
+    await chmod(script, 0o700);
+    assert.deepEqual(await runOpenSpec(root, ["init"], 1000, { binary: script, json: false }), {
+      ok: true,
+      value: {},
+    });
+    assert.equal(
+      (await runOpenSpec(root, [], 1000, { binary: script, json: false, stdoutBytes: 2 })).error
+        .code,
+      "CLI_OUTPUT_TOO_LARGE",
+    );
+  } finally {
+    for (const [name, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(root, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("workflow settings save core and custom profiles and sync real CLI skills in a disposable home", async () => {
+  const directory = await mkdtemp(join(tempDirectory, "openspec-workflows-"));
+  const home = join(directory, "home");
+  await mkdir(home);
+  const variables = [
+    "HOME",
+    "USERPROFILE",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "XDG_DATA_DIRS",
+    "XDG_CONFIG_DIRS",
+    "CODEX_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "VIBE_HOME",
+    "HERMES_HOME",
+    "AUTOHAND_HOME",
+    "GROK_HOME",
+    "SARVAM_HOME",
+    "REASONIX_HOME",
+    "FLATPAK_XDG_CONFIG_HOME",
+  ];
+  const saved = Object.fromEntries(variables.map((name) => [name, process.env[name]]));
+  for (const name of variables)
+    process.env[name] = ["HOME", "USERPROFILE"].includes(name)
+      ? home
+      : join(home, name.toLowerCase());
+  const project = join(directory, "project");
+  await mkdir(project);
+  const nested = join(project, "nested");
+  await mkdir(nested);
+  let requestDirectory = project;
+  const calls = [];
+  let failUpdate = false;
+  let verificationFailure = 0;
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path, body = {}) => {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: requestDirectory, ...body }),
+          });
+          return { status: response.status, value: await response.json() };
+        };
+        assert.deepEqual((await post("/settings/telemetry")).value, {
+          enabled: true,
+          profile: coreProfile,
+        });
+        const withoutRoot = await post("/settings/workflows", {
+          workflows: [...coreProfile.workflows, "ff", "verify"],
+        });
+        assert.deepEqual(withoutRoot.value, {
+          saved: true,
+          update: { status: "skipped", message: null },
+        });
+        assert.equal(calls.filter((args) => args[0] === "update").length, 0);
+        assert.deepEqual((await post("/settings/telemetry")).value.profile, {
+          name: "custom",
+          workflows: [...coreProfile.workflows, "ff", "verify"],
+        });
+        const core = [...coreProfile.workflows].reverse();
+        assert.equal((await post("/settings/workflows", { workflows: core })).value.saved, true);
+        assert.deepEqual((await post("/settings/telemetry")).value.profile, coreProfile);
+        await runFixtureCommand("openspec", ["init", "--tools", "none"], { cwd: project });
+        const listing = (await post("/changes")).value;
+        const scope = { expectedRoot: listing.root, expectedPlanning: listing.planning };
+        assert.deepEqual((await post("/project/skills-check", scope)).value, {
+          projectFiles: 0,
+          global: false,
+        });
+        assert.equal((await post("/project/skills")).value.location, "none");
+        requestDirectory = nested;
+        for (const body of [scope, {}]) {
+          const setup = await post("/setup", body);
+          assert.equal(setup.status, 409, JSON.stringify(setup));
+          assert.equal(setup.value.error.code, "SETUP_REFUSED");
+        }
+        await assert.rejects(readdir(join(nested, "openspec")), { code: "ENOENT" });
+        requestDirectory = project;
+        assert.equal((await post("/setup", scope)).value.error.code, "SETUP_REFUSED");
+        assert.equal(calls.filter((args) => args[0] === "init").length, 0);
+        const noTools = await post("/settings/workflows", {
+          ...scope,
+          workflows: [...coreProfile.workflows, "verify"],
+        });
+        assert.equal(noTools.value.saved, true);
+        assert.equal(noTools.value.update.status, "missing", JSON.stringify(noTools));
+        assert.match(noTools.value.update.message, /no tools or skills are configured/i);
+        const emptySync = await post("/project/sync", scope);
+        assert.equal(emptySync.value.status, "missing", JSON.stringify(emptySync));
+        assert.match(emptySync.value.message, /no tools or skills are configured/i);
+        assert.equal((await post("/project/skills")).value.location, "none");
+        assert.equal(calls.filter((args) => args[0] === "init").length, 0);
+        await post("/settings/workflows", { workflows: coreProfile.workflows });
+        await runFixtureCommand("openspec", ["init", "--tools", "opencode"], { cwd: project });
+        assert.deepEqual((await post("/project/skills-check", scope)).value, {
+          projectFiles: 0,
+          global: false,
+        });
+        await runFixtureCommand(
+          "openspec",
+          ["config", "set", "workflows", JSON.stringify([...coreProfile.workflows, "verify"])],
+          { cwd: project },
+        );
+        await runFixtureCommand("openspec", ["config", "set", "profile", "custom"], {
+          cwd: project,
+        });
+        const stale = (await post("/project/skills-check", scope)).value;
+        assert.ok(stale.global || stale.projectFiles > 0, JSON.stringify(stale));
+        assert.deepEqual((await post("/project/sync", scope)).value, {
+          status: "updated",
+          message: null,
+        });
+        assert.deepEqual((await post("/project/skills-check", scope)).value, {
+          projectFiles: 0,
+          global: false,
+        });
+        assert.ok((await post("/project/skills")).value.skills.includes("openspec-verify-change"));
+        await runFixtureCommand("openspec", ["init", "--tools", "opencode"], {
+          cwd: project,
+          env: { ...process.env, OPENSPEC_SKILLS_SCOPE: "project" },
+        });
+        await runFixtureCommand(
+          "openspec",
+          ["config", "set", "workflows", JSON.stringify(coreProfile.workflows)],
+          { cwd: project },
+        );
+        const own = (await post("/project/skills-check", scope)).value;
+        assert.ok(own.projectFiles > 0, JSON.stringify(own));
+        const applied = await post("/settings/workflows", {
+          ...scope,
+          workflows: [...coreProfile.workflows, "verify"],
+        });
+        assert.deepEqual(applied.value, {
+          saved: true,
+          update: { status: "updated", message: null },
+        });
+        assert.deepEqual((await post("/project/skills-check", scope)).value, {
+          projectFiles: 0,
+          global: false,
+        });
+        for (const route of ["/settings/workflows", "/project/sync"]) {
+          verificationFailure = 1;
+          const result = await post(route, {
+            ...scope,
+            workflows: [...coreProfile.workflows, "verify"],
+          });
+          const update = route === "/settings/workflows" ? result.value.update : result.value;
+          assert.equal(update.status, "unverified", JSON.stringify(result));
+          assert.match(update.message, /Verification read failed/);
+        }
+        failUpdate = true;
+        assert.deepEqual(
+          (
+            await post("/settings/workflows", {
+              ...scope,
+              workflows: [...coreProfile.workflows, "ff"],
+            })
+          ).value,
+          { saved: true, update: { status: "failed", message: "Update refused" } },
+        );
+        assert.deepEqual((await post("/settings/telemetry")).value.profile, {
+          name: "custom",
+          workflows: [...coreProfile.workflows, "ff"],
+        });
+        assert.equal((await post("/settings/workflows", { workflows: ["../bad"] })).status, 400);
+        const beforeRefusal = calls.filter((args) => args[0] === "init").length;
+        assert.equal(
+          (await post("/setup", { ...scope, expectedPlanning: "replaced" })).status,
+          409,
+        );
+        assert.equal(calls.filter((args) => args[0] === "init").length, beforeRefusal);
+      },
+      async (cwd, args, remaining, options) => {
+        calls.push(args);
+        if (verificationFailure === 2 && args[0] === "config" && args[1] === "list") {
+          verificationFailure = 0;
+          return {
+            ok: false,
+            error: { code: "CLI_TIMEOUT", message: "Verification read failed", status: 504 },
+          };
+        }
+        if (failUpdate && args[0] === "update" && !args.includes("--dry-run"))
+          return {
+            ok: false,
+            error: { code: "OPENSPEC_ERROR", message: "Update refused", status: 422 },
+          };
+        const result = await runOpenSpec(cwd, args, remaining, options);
+        if (verificationFailure === 1 && args[0] === "update" && !args.includes("--dry-run"))
+          verificationFailure = 2;
+        return result;
+      },
+    );
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("post-update verification cannot use the board profile fallback even with every core skill", async (t) => {
+  const directory = await mockProject("openspec-unavailable-profile-");
+  const coreSkills = [
+    "openspec-propose",
+    "openspec-explore",
+    "openspec-apply-change",
+    "openspec-update-change",
+    "openspec-sync-specs",
+    "openspec-archive-change",
+  ];
+  for (const skill of coreSkills) {
+    const path = join(directory, ".agents", "skills", skill);
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, "SKILL.md"), "# Fixture skill\n");
+  }
+  let mode = "absent";
+  const calls = [];
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path) => {
+          const response = await fetch(url + path, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory,
+              expectedRoot: directory,
+              workflows: coreProfile.workflows,
+            }),
+          });
+          return { status: response.status, value: await response.json() };
+        };
+        for (const next of ["absent", "rejected"])
+          for (const route of ["/project/sync", "/settings/workflows"])
+            await t.test(`${next} ${route}`, async () => {
+              mode = next;
+              calls.length = 0;
+              const result = await post(route);
+              assert.equal(result.status, 200);
+              const outcome = route === "/settings/workflows" ? result.value.update : result.value;
+              if (route === "/settings/workflows") assert.equal(result.value.saved, true);
+              assert.equal(outcome.status, "unverified", JSON.stringify(result));
+              assert.match(outcome.message, /profile.*unavailable/i);
+              assert.equal(calls.filter((args) => args[0] === "update").length, 1);
+              assert.equal(
+                calls.filter((args) => args[0] === "config" && args[1] === "list").length,
+                1,
+              );
+              assert.equal(calls.filter((args) => args[0] === "init").length, 0);
+              const board = await post("/project/skills");
+              assert.equal(board.value.profile, null);
+              assert.ok(coreSkills.every((skill) => board.value.skills.includes(skill)));
+            });
+      },
+      async (_cwd, args) => {
+        calls.push(args);
+        if (args[0] === "context") return { ok: true, value: { root: { path: directory } } };
+        if (args[0] === "config" && args[1] === "list")
+          return mode === "absent"
+            ? { ok: true, value: {} }
+            : {
+                ok: false,
+                error: { code: "OPENSPEC_ERROR", message: "Profile read rejected", status: 422 },
+              };
+        return { ok: true, value: {} };
+      },
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("skills dry run rejects malformed used fields and sync failures retain uncertain outcomes", async () => {
+  const directory = await mockProject("openspec-skills-check-");
+  let output;
+  const calls = [];
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path) => {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory, expectedRoot: directory }),
+          });
+          return { status: response.status, value: await response.json() };
+        };
+        for (output of [
+          {},
+          { changes: [{ path: 1 }], notes: [], failures: [] },
+          { changes: [], notes: [{ code: false }], failures: [] },
+          { changes: [], notes: [], failures: [{ message: 1 }] },
+        ]) {
+          const reply = await post("/project/skills-check");
+          assert.equal(reply.status, 502);
+          assert.equal(reply.value.error.code, "BAD_CLI_OUTPUT");
+        }
+        output = { changes: [], notes: [], failures: [{ message: "Cannot read skills" }] };
+        assert.match(
+          (await post("/project/skills-check")).value.error.message,
+          /Cannot read skills/,
+        );
+        output = {
+          changes: [{ path: ".agents/skills/example/SKILL.md" }],
+          notes: [{ code: "future-code" }],
+          failures: [],
+        };
+        assert.deepEqual((await post("/project/skills-check")).value, {
+          projectFiles: 1,
+          global: false,
+        });
+        output = { changes: [], notes: [{ code: "global-skills" }], failures: [] };
+        assert.deepEqual((await post("/project/skills-check")).value, {
+          projectFiles: 0,
+          global: true,
+        });
+        const reply = await post("/project/sync");
+        assert.equal(reply.value.error.outcome, "unknown");
+        assert.equal(
+          calls.filter((args) => args[0] === "update" && !args.includes("--dry-run")).length,
+          1,
+        );
+      },
+      async (cwd, args) => {
+        calls.push(args);
+        if (args[0] === "context") return { ok: true, value: { root: { path: directory } } };
+        if (args[0] === "update" && args.includes("--dry-run")) return { ok: true, value: output };
+        return { ok: false, error: { code: "CLI_TIMEOUT", message: "Lost update", status: 504 } };
+      },
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("telemetry reads unset as on and writes false and true without an OpenSpec root", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-telemetry-"));
+  const oldHome = process.env.HOME,
+    oldXdg = process.env.XDG_CONFIG_HOME;
+  process.env.HOME = root;
+  process.env.XDG_CONFIG_HOME = join(root, "config");
+  try {
+    await withService(async (url) => {
+      const post = async (body = {}) =>
+        (
+          await fetch(`${url}/settings/telemetry`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root, ...body }),
+          })
+        ).json();
+      assert.deepEqual(await post(), { enabled: true, profile: coreProfile });
+      assert.deepEqual(await post({ enabled: false }), { enabled: false, profile: coreProfile });
+      assert.deepEqual(await post(), { enabled: false, profile: coreProfile });
+      assert.deepEqual(await post({ enabled: true }), { enabled: true, profile: coreProfile });
+      assert.deepEqual(await post(), { enabled: true, profile: coreProfile });
+      assert.equal((await post({ enabled: "false" })).error.code, "BAD_REQUEST");
+    });
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = oldXdg;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("settings version preserves reported update commands and legacy install route cannot run CLI", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-version-"));
+  let command;
+  const calls = [];
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path) =>
+          (
+            await fetch(`${url}${path}`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({ directory: root }),
+            })
+          ).json();
+        for (command of [
+          "openspec install",
+          "openspec install 2.2.0",
+          "npm install -g @fission-ai/openspec@latest",
+          null,
+        ]) {
+          calls.length = 0;
+          const response = await fetch(`${url}/settings/install`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root }),
+          });
+          assert.equal(response.status, 404);
+          assert.equal((await response.json()).error.code, "NOT_FOUND");
+          assert.deepEqual(calls, [], "removed install route must not even check the version");
+          assert.deepEqual(await post("/settings/version"), {
+            version: "2.1.0",
+            update: { status: "available", latest: "2.2.0", command },
+          });
+          assert.deepEqual(calls, [["version", "--check"]]);
+        }
+      },
+      async (_cwd, args, remaining) => {
+        calls.push(args);
+        assert.ok(remaining <= 15_000);
+        return {
+          ok: true,
+          value: { version: "2.1.0", update: { status: "available", latest: "2.2.0", command } },
+        };
+      },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("both profile config writes preserve their CLI failure and uncertain service outcome", async () => {
+  for (const failedWrite of [1, 2]) {
+    const calls = [];
+    await withService(
+      async (url) => {
+        const response = await fetch(`${url}/settings/workflows`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: tempDirectory, workflows: ["verify"] }),
+        });
+        assert.equal(response.status, 422);
+        const value = await response.json();
+        assert.deepEqual(value.error, {
+          code: "OPENSPEC_ERROR",
+          message: failedWrite === 1 ? "Cannot write workflows" : "Cannot write profile",
+          status: 422,
+          outcome: "unknown",
+        });
+        assert.equal(calls.length, failedWrite);
+      },
+      async (_directory, args) => {
+        calls.push(args);
+        return calls.length === failedWrite
+          ? {
+              ok: false,
+              error: {
+                code: "OPENSPEC_ERROR",
+                message: failedWrite === 1 ? "Cannot write workflows" : "Cannot write profile",
+                status: 422,
+              },
+            }
+          : { ok: true, value: {} };
+      },
+    );
+  }
+});
+
+test("telemetry failures after dispatch retain an unknown mutation outcome", async () => {
+  const calls = [];
+  await withService(
+    async (url) => {
+      const response = await fetch(`${url}/settings/telemetry`, {
+        method: "POST",
+        headers: { authorization: "Bearer test-token" },
+        body: JSON.stringify({ directory: tempDirectory, enabled: false }),
+      });
+      const { error } = await response.json();
+      assert.equal(response.status, 422);
+      assert.equal(error.code, "OPENSPEC_ERROR");
+      assert.equal(error.outcome, "unknown");
+      assert.deepEqual(calls, [["config", "set", "telemetry.enabled", "false"]]);
+    },
+    async (_directory, args) => {
+      calls.push(args);
+      return { ok: false, error: { code: "OPENSPEC_ERROR", message: "Lost", status: 422 } };
+    },
+  );
+});
 
 async function mockProject(prefix) {
   const root = await mkdtemp(join(tempDirectory, prefix));
@@ -317,7 +1908,7 @@ test("shared planning creation pins dispatch and reports retargeted outcomes as 
   });
 });
 
-test("shared creation rejects a planning link retarget before dispatch", async () => {
+test("shared name-only creation rejects a planning link retarget before dispatch", async () => {
   await withProjects(async (main, replacement) => {
     const checkout = await mkdtemp(join(tempDirectory, "openspec-prewrite-link-"));
     try {
@@ -333,7 +1924,7 @@ test("shared creation rejects a planning link retarget before dispatch", async (
               directory: checkout,
               expectedRoot: checkout,
               name: "no-dispatch",
-              goal: "Never create",
+              goal: "",
             }),
           });
           assert.equal((await response.json()).error.code, "PLANNING_CHANGED");
@@ -771,25 +2362,62 @@ async function withService(run, runner, options) {
   }
 }
 
-test("one request deadline stops a sequence of individually short commands", async () => {
+test("one request deadline stops a sequence of individually short commands", async (t) => {
   const root = await mockProject("openspec-budget-");
   const calls = [];
+  const remainingBudgets = [];
+  const durations = [];
+  let firstStarted, secondStarted;
+  const firstCommand = new Promise((resolve) => (firstStarted = resolve));
+  const secondCommand = new Promise((resolve) => (secondStarted = resolve));
   try {
     await withService(
       async (url) => {
-        const response = await fetch(`${url}/tasks`, {
-          method: "POST",
-          headers: { authorization: "Bearer test-token" },
-          body: JSON.stringify({ directory: root, expectedRoot: root, change: "budget-change" }),
-          signal: AbortSignal.timeout(2000),
-        });
-        assert.equal(response.status, 504);
-        assert.equal((await response.json()).error.code, "CLI_TIMEOUT");
-        assert.deepEqual(calls, ["instructions", "list"]);
+        t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+        try {
+          const request = fetch(`${url}/tasks`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root, expectedRoot: root, change: "budget-change" }),
+            signal: AbortSignal.timeout(2000),
+          });
+          const requestFinished = request.then(
+            () => {
+              throw new Error("Request completed before expected command entry.");
+            },
+            (error) => {
+              throw error;
+            },
+          );
+          // Advance only at runner entry so real HTTP and filesystem work cannot consume the budget.
+          await Promise.race([firstCommand, requestFinished]);
+          t.mock.timers.tick(45);
+          await Promise.race([secondCommand, requestFinished]);
+          assert.deepEqual(remainingBudgets, [70, 25]);
+          t.mock.timers.tick(25);
+          const response = await request;
+          assert.equal(response.status, 504);
+          assert.equal((await response.json()).error.code, "CLI_TIMEOUT");
+          assert.deepEqual(calls, ["instructions", "list"]);
+          assert.deepEqual(durations, [45]);
+          // The timed-out request must not continue dispatching after its runner completes late.
+          t.mock.timers.tick(20);
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.deepEqual(durations, [45, 45]);
+          assert.deepEqual(calls, ["instructions", "list"]);
+        } finally {
+          t.mock.timers.reset();
+        }
       },
-      async (_directory, args) => {
+      async (_directory, args, remainingMs) => {
         calls.push(args[0]);
-        await new Promise((resolve) => setTimeout(resolve, 45));
+        remainingBudgets.push(remainingMs);
+        const started = Date.now();
+        const delay = new Promise((resolve) => setTimeout(resolve, 45));
+        if (args[0] === "instructions") firstStarted();
+        else secondStarted();
+        await delay;
+        durations.push(Date.now() - started);
         if (args[0] === "instructions")
           return {
             ok: false,
@@ -919,7 +2547,9 @@ test("encoded JSON exceeding the response limit fails without truncation and kee
           }),
         });
         assert.equal(response.status, 413);
-        assert.equal((await response.json()).error.code, "RESPONSE_TOO_LARGE");
+        const { error } = await response.json();
+        assert.equal(error.code, "RESPONSE_TOO_LARGE");
+        assert.equal(error.outcome, undefined);
         const health = await fetch(`${url}/health`, {
           headers: { authorization: "Bearer test-token" },
         });
@@ -939,6 +2569,54 @@ test("encoded JSON exceeding the response limit fails without truncation and kee
                 applyRequires: ["proposal"],
                 artifactPaths: { proposal: { existingOutputPaths: [file] } },
               },
+      }),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("metadata response overflow retains unknown mutation outcome without changing read errors", async () => {
+  const root = await mockProject("openspec-metadata-response-");
+  const target = join(root, "openspec", "changes", "large-metadata");
+  await mkdir(target);
+  const metadata = join(target, ".openspec.yaml");
+  await writeFile(metadata, `goal: Original\naffected_areas:\n  - ${"\\".repeat(130_000)}\n`);
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path, body = {}) => {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              change: "large-metadata",
+              ...body,
+            }),
+          });
+          return { status: response.status, value: await response.json() };
+        };
+        const mutated = await post("/metadata", { field: "goal", value: "Saved" });
+        assert.equal(mutated.status, 413);
+        assert.equal(mutated.value.error.code, "RESPONSE_TOO_LARGE");
+        assert.match(await readFile(metadata, "utf8"), /goal: Saved/);
+        assert.equal(mutated.value.error.outcome, "unknown");
+        const read = await post("/metadata/get");
+        assert.equal(read.status, 413);
+        assert.equal(read.value.error.code, "RESPONSE_TOO_LARGE");
+        assert.equal(read.value.error.outcome, undefined);
+      },
+      async (_directory, args) => ({
+        ok: true,
+        value:
+          args[0] === "list"
+            ? {
+                root: { path: root },
+                changes: [{ name: "large-metadata", completedTasks: 0, totalTasks: 0 }],
+              }
+            : { root: { path: root } },
       }),
     );
   } finally {
@@ -1052,15 +2730,19 @@ test("CLI launches installed OpenSpec with intact arguments in a project path wi
     } else if (process.env.OPENSPEC_TEST_INSTALL === "standalone") {
       assert.equal(version.value.install.scope, "standalone");
     }
-    const goal = 'Support "Windows" & macOS with 日本語';
-    const created = await runOpenSpec(root, ["new", "change", "native-launch", "--goal", goal]);
-    assert.equal(created.ok, true, JSON.stringify(created));
-    assert.equal(created.value.change.id, "native-launch");
-    const metadata = await readFile(
-      join(root, "openspec", "changes", "native-launch", ".openspec.yaml"),
-      "utf8",
-    );
-    assert.equal(metadata.includes(goal), true, metadata);
+    for (const [index, newline] of ["\n", "\r\n"].entries()) {
+      const sentinel = join(root, "injected.txt");
+      const goal = `Support "Windows" & macOS with 日本語${newline}& echo injected > "${sentinel}"${newline}%PATH% !COMSPEC! ^ | < >`;
+      const name = `native-launch-${index}`;
+      const created = await runOpenSpec(root, ["new", "change", name, "--goal", goal]);
+      assert.equal(created.ok, true, JSON.stringify(created));
+      assert.equal(created.value.change.id, name);
+      const metadata = parseYaml(
+        await readFile(join(root, "openspec", "changes", name, ".openspec.yaml"), "utf8"),
+      );
+      assert.equal(metadata.goal, goal);
+      assert.equal((await readdir(root)).includes("injected.txt"), false);
+    }
     const context = await runOpenSpec(root, ["context"]);
     assert.equal(context.ok, true, JSON.stringify(context));
     assert.equal(context.value.root.path, root);
@@ -1068,6 +2750,380 @@ test("CLI launches installed OpenSpec with intact arguments in a project path wi
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// Plain #!/usr/bin/env node specimens from npm/cmd-shim:
+// v6.0.3, 6283211cbd16527bbd575f6d1ce12b92333d696b;
+// v9.0.2 source, 7667c245e7d9259b5f88b77fb71b497ffcc26976.
+function npmNodeShim(target, current = false) {
+  return `@ECHO off
+GOTO start
+:find_dp0
+SET dp0=%~dp0
+EXIT /b
+:start
+SETLOCAL
+CALL :find_dp0
+
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+${current ? "" : "  SET PATHEXT=%PATHEXT:;.JS;=;%\n"})
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ${current ? "set PATHEXT=%PATHEXT:;.JS;=;% & " : ""}"%_prog%"  "%dp0%\\${target}" %*
+`;
+}
+
+test("CLI recognised npm templates preserve literal multiline arguments and child environment", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec npm & "));
+  const saved = { ...process.env };
+  try {
+    const bin = join(root, "node_modules", "@fission-ai", "openspec", "bin");
+    await mkdir(bin, { recursive: true });
+    await writeFile(
+      join(bin, "..", "package.json"),
+      JSON.stringify({
+        name: "@fission-ai/openspec",
+        version: "2.3.0",
+        bin: { openspec: "bin/openspec.js" },
+      }),
+    );
+    await writeFile(
+      join(bin, "openspec.js"),
+      "#!/usr/bin/env node\nconsole.log(JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),pathExt:process.env.PATHEXT}));\n",
+    );
+    // A real native process exercises product argument transport even on Linux.
+    await fsPromises.copyFile(process.execPath, join(root, "node.exe"));
+    await chmod(join(root, "node.exe"), 0o700);
+    const wrapper = join(root, "openspec.cmd");
+    for (const current of [false, true]) {
+      for (const newline of ["\n", "\r\n"]) {
+        await writeFile(
+          wrapper,
+          npmNodeShim("node_modules\\@fission-ai\\openspec\\bin\\openspec.js", current).replaceAll(
+            "\n",
+            newline,
+          ),
+        );
+        const goal = `日本語 "quotes"${newline}& echo injected > injected.txt${newline}%PATH% !secret! ^ | < >`;
+        const result = await runOpenSpec(root, ["--goal", goal], 2000, {
+          binary: wrapper,
+          platform: "win32",
+          env: { ...process.env, PATHEXT: ".COM;.JS;.EXE;.CMD" },
+        });
+        assert.equal(result.ok, true, JSON.stringify(result));
+        assert.deepEqual(result.value.args, ["--goal", goal, "--json"]);
+        assert.equal(result.value.cwd, root);
+        assert.equal(result.value.pathExt, current ? ".COM;.EXE;.CMD " : ".COM;.JS;.EXE;.CMD");
+        assert.equal((await readdir(root)).includes("injected.txt"), false);
+      }
+    }
+    assert.ok(
+      JSON.stringify({ ...process.env }) === JSON.stringify(saved),
+      "launcher resolution must not mutate the service environment",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI Windows selection honours cwd PATH casing entries PATHEXT and extensionless fallback", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-selection-"));
+  const originalCwd = process.cwd();
+  try {
+    const cwd = join(root, "project");
+    const path = join(cwd, "relative bin");
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, "openspec.EXE"), "");
+    await writeFile(join(path, "openspec.CMD"), "");
+    const env = {
+      PATH: join(root, "wrong"),
+      Path: `"relative bin";;missing`,
+      PATHEXT: ".CMD;.EXE",
+    };
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(path, "openspec.CMD"));
+    await writeFile(join(cwd, "openspec.EXE"), "");
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(cwd, "openspec.EXE"));
+    assert.equal(
+      await resolveWindowsCommand("relative bin/openspec", cwd, env),
+      join(path, "openspec.CMD"),
+    );
+    assert.equal(
+      await resolveWindowsCommand(join(path, "openspec.EXE"), cwd, env),
+      join(path, "openspec.EXE"),
+    );
+    await writeFile(join(cwd, "openspec"), "");
+    await rm(join(cwd, "openspec.EXE"));
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(path, "openspec.CMD"));
+    await rm(join(path, "openspec.CMD"));
+    await rm(join(path, "openspec.EXE"));
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(cwd, "openspec"));
+    assert.equal(process.cwd(), originalCwd);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI npm qualification checks global local linked identity and exact wrapper interpreter semantics", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-qualification-"));
+  try {
+    const packageRoot = join(root, "package");
+    const entry = join(packageRoot, "bin", "openspec.js");
+    const metadata = join(packageRoot, "package.json");
+    await mkdir(join(packageRoot, "bin"), { recursive: true });
+    const packageData = {
+      name: "@fission-ai/openspec",
+      version: "2.3.0",
+      bin: { openspec: "bin/openspec.js" },
+    };
+    const source = "#!/usr/bin/env node\nconsole.log('{}');\n";
+    await writeFile(metadata, JSON.stringify(packageData));
+    await writeFile(entry, source);
+    const interpreterDir = join(root, "interpreters");
+    await mkdir(interpreterDir);
+    await writeFile(join(interpreterDir, "node.EXE"), "");
+    await writeFile(join(interpreterDir, "node.JS"), "");
+    await mkdir(join(root, "different-interpreter"));
+    await writeFile(join(root, "different-interpreter", "node.EXE"), "");
+    const env = { Path: interpreterDir, PATHEXT: ".COM;.JS;.EXE;.CMD" };
+    for (const layout of ["global", "local", "linked"]) {
+      const prefix = join(root, layout);
+      const shimDir = layout === "local" ? join(prefix, "node_modules", ".bin") : prefix;
+      const installed = join(prefix, "node_modules", "@fission-ai", "openspec");
+      await mkdir(shimDir, { recursive: true });
+      await mkdir(join(prefix, "node_modules", "@fission-ai"), { recursive: true });
+      if (layout === "linked") await symlink(packageRoot, installed, "junction");
+      else await fsPromises.cp(packageRoot, installed, { recursive: true });
+      const target = relative(shimDir, join(installed, "bin", "openspec.js")).replaceAll("/", "\\");
+      const wrapper = join(shimDir, "openspec.cmd");
+      const qualify = () => resolveOpenSpecLaunch(root, wrapper, ["literal\nvalue"], env, "win32");
+      await writeFile(wrapper, npmNodeShim(target));
+      let launch = await qualify();
+      assert.equal(
+        launch.native,
+        false,
+        "legacy endLocal restores .JS, so earlier node.JS prevents qualification",
+      );
+      assert.equal(launch.interpreter, "path");
+      const validVersionRejection = await runOpenSpec(
+        root,
+        ["private-goal\nprivate-secret"],
+        1000,
+        {
+          binary: wrapper,
+          platform: "win32",
+          env,
+        },
+      );
+      assert.equal(validVersionRejection.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+      assert.match(validVersionRejection.error.message, /openspec=2\.3\.0(?:\s|$)/);
+      await writeFile(wrapper, npmNodeShim(target, true));
+      launch = await qualify();
+      assert.equal(launch.native, true, layout);
+      assert.equal(launch.command, join(interpreterDir, "node.EXE"));
+      assert.equal(launch.env.PATHEXT, ".COM;.EXE;.CMD ");
+      assert.equal(env.PATHEXT, ".COM;.JS;.EXE;.CMD");
+      for (const ambiguousEnv of [
+        { ...env, PATH: join(root, "different-interpreter") },
+        { ...env, PathExt: ".EXE;.JS;.CMD" },
+      ]) {
+        assert.equal(
+          (await resolveOpenSpecLaunch(root, wrapper, [], ambiguousEnv, "win32")).native,
+          false,
+          "duplicate PATH/PATHEXT casing retains the original child-environment semantics",
+        );
+      }
+      await writeFile(join(shimDir, "node.exe"), "");
+      for (const current of [false, true]) {
+        await writeFile(wrapper, npmNodeShim(target, current).trimEnd());
+        launch = await qualify();
+        assert.equal(launch.native, true);
+        assert.equal(launch.command, join(shimDir, "node.exe"));
+        assert.equal(launch.env.PATHEXT, current ? ".COM;.EXE;.CMD " : env.PATHEXT);
+      }
+      for (const changed of [
+        npmNodeShim(target, true) + "echo private-wrapper\n",
+        npmNodeShim(target, true).replace('SET "_prog=node"', 'SET "_prog=other"'),
+        npmNodeShim(target, true).replace('"%_prog%"  ', '"%_prog%" --flag '),
+        npmNodeShim(target, true).replace("SETLOCAL", "SET private=value\nSETLOCAL"),
+      ]) {
+        await writeFile(wrapper, changed);
+        assert.equal((await qualify()).native, false, "wrapper edits retain secure fallback");
+      }
+      await writeFile(wrapper, npmNodeShim(target, true));
+      const installedMetadata = join(installed, "package.json");
+      const installedEntry = join(installed, "bin", "openspec.js");
+      for (const invalid of [
+        { ...packageData, name: "other" },
+        { ...packageData, bin: { openspec: "other.js" } },
+        { ...packageData, bin: "bin/openspec.js" },
+      ]) {
+        await writeFile(installedMetadata, JSON.stringify(invalid));
+        assert.equal((await qualify()).native, false);
+      }
+      await writeFile(installedMetadata, JSON.stringify(packageData));
+      await writeFile(installedEntry, "#!/usr/bin/env node --flag\n");
+      assert.equal((await qualify()).native, false, "non-plain shebang is not bypassed");
+      await writeFile(installedEntry, source);
+      await writeFile(
+        installedMetadata,
+        JSON.stringify({ ...packageData, version: "../../private-secret" }),
+      );
+      await rm(join(shimDir, "node.exe"));
+      await writeFile(wrapper, npmNodeShim(target));
+      const rejected = await runOpenSpec(root, ["private-goal\nprivate-secret"], 1000, {
+        binary: wrapper,
+        platform: "win32",
+        env,
+      });
+      assert.equal(rejected.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+      assert.match(rejected.error.message, /openspec=unknown/);
+      assert.doesNotMatch(JSON.stringify(rejected), /private-|packageRoot|\.cmd|\.js/i);
+      await writeFile(installedMetadata, JSON.stringify(packageData));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI npm command qualification retains cross-spawn service PATHEXT selection", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-command-parity-"));
+  const saved = process.env.PATHEXT;
+  try {
+    process.env.PATHEXT = ".EXE;.CMD";
+    await writeFile(join(root, "openspec.EXE"), "");
+    await writeFile(
+      join(root, "openspec.CMD"),
+      npmNodeShim("node_modules\\@fission-ai\\openspec\\bin\\openspec.js", true),
+    );
+    const env = { Path: root, PATHEXT: ".CMD;.EXE" };
+    const launch = await resolveOpenSpecLaunch(root, "openspec", [], env, "win32");
+    assert.equal(launch.native, false);
+    assert.equal(
+      launch.template,
+      "not-batch",
+      "service PATHEXT selects the standalone EXE before the supplied environment's CMD",
+    );
+    assert.equal(launch.command, "openspec");
+  } finally {
+    if (saved === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = saved;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI unsupported pre-spawn rejection survives creation adapter and HTTP but code strings do not", async (t) => {
+  const root = await mockProject("openspec-private-sentinel-");
+  const wrapper = join(root, "private-token.cmd");
+  await writeFile(wrapper, "@echo off\nREM private-wrapper-secret\n");
+  const spawnMock = t.mock.method(childProcess, "spawn", () => {
+    throw new Error("Unsupported multiline transport must not spawn");
+  });
+  try {
+    const rejection = await runOpenSpec(root, ["--goal", "private-goal\nprivate-secret"], 1000, {
+      binary: wrapper,
+      platform: "win32",
+      env: { Path: "private-env", PATHEXT: ".CMD" },
+    });
+    assert.equal(rejection.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+    assert.match(rejection.error.message, /OpenSpec was not started/);
+    assert.match(rejection.error.message, /Settings > About/);
+    assert.match(
+      rejection.error.message,
+      /wrapper=unrecognised interpreter=unknown openspec=unknown/,
+    );
+    assert.doesNotMatch(JSON.stringify(rejection), /private-|sha256|hash|REM |\.cmd/);
+    for (const trusted of [true, false]) {
+      let writes = 0;
+      await withService(
+        async (url) => {
+          const response = await fetch(`${url}/create`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              name: "safe-name",
+              goal: "private-goal\nprivate-secret",
+            }),
+          });
+          const result = await response.json();
+          assert.equal(response.status, 422);
+          assert.equal(result.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+          assert.equal(result.error.outcome, trusted ? undefined : "unknown");
+          assert.equal(writes, 1);
+          assert.doesNotMatch(JSON.stringify(result), /private-|\.cmd/);
+        },
+        async (_directory, args) => {
+          if (args[0] === "context") return { ok: true, value: { root: { path: root } } };
+          writes++;
+          return trusted ? rejection : JSON.parse(JSON.stringify(rejection));
+        },
+      );
+    }
+    assert.equal(spawnMock.mock.callCount(), 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test(
+  "CLI resolution deadline settles held filesystem work and late success or failure cannot spawn",
+  { timeout: 2000 },
+  async (t) => {
+    const root = await mkdtemp(join(tempDirectory, "openspec-resolution-deadline-"));
+    try {
+      for (const rejectLate of [false, true]) {
+        let release;
+        let started;
+        const entered = new Promise((resolve) => (started = resolve));
+        const held = new Promise((resolve, reject) => {
+          release = () =>
+            rejectLate
+              ? reject(new Error("late failure"))
+              : resolve({ isFile: () => true, size: 0 });
+        });
+        const mock = t.mock.method(fsPromises, "stat", () => {
+          started();
+          return held;
+        });
+        const readMock = t.mock.method(fsPromises, "readFile", async () => "@echo off\n");
+        const spawnMock = t.mock.method(childProcess, "spawn", () => {
+          throw new Error("Late resolution must not spawn");
+        });
+        const operation = runOpenSpec(root, ["version"], 40, {
+          binary: join(root, "openspec.cmd"),
+          platform: "win32",
+        });
+        await entered;
+        let watchdog;
+        const result = await Promise.race([
+          operation,
+          new Promise((resolve) => {
+            watchdog = setTimeout(() => resolve(undefined), 500);
+          }),
+        ]);
+        clearTimeout(watchdog);
+        release();
+        await new Promise((resolve) => setImmediate(resolve));
+        const spawns = spawnMock.mock.callCount();
+        mock.mock.restore();
+        readMock.mock.restore();
+        spawnMock.mock.restore();
+        assert.ok(result, "request must settle before held filesystem work is released");
+        assert.equal(result.error.code, "CLI_TIMEOUT");
+        assert.equal(
+          spawns,
+          0,
+          `late ${rejectLate ? "rejection" : "success"} must not attempt a process launch`,
+        );
+        assert.deepEqual(await readdir(root), []);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("CLI preserves argument boundaries and distinguishes launch and operation failures", async () => {
   const root = await mkdtemp(join(tempDirectory, "openspec arguments & "));
@@ -1089,6 +3145,31 @@ process.stdout.write(JSON.stringify({ args: process.argv.slice(2), cwd: process.
     assert.equal(failed.error.message, "Operation refused");
     const missing = await runOpenSpec(root, [], 2000, { binary: join(root, "absent") });
     assert.equal(missing.error.code, "CLI_UNAVAILABLE");
+    for (const output of ["{", "[]", "null", '"text"', "1"]) {
+      await writeFile(
+        script,
+        `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(output)});\n`,
+      );
+      const malformed = await runOpenSpec(root, ["config", "list"], 2000, { binary: script });
+      await withService(
+        async (url) => {
+          const response = await fetch(`${url}/project/skills`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root }),
+          });
+          assert.equal(
+            response.status,
+            502,
+            `Successful malformed stdout ${output} must not select legacy defaults`,
+          );
+          assert.equal((await response.json()).error.code, "BAD_CLI_OUTPUT");
+        },
+        (cwd, args, remaining, options) =>
+          runOpenSpec(cwd, args, remaining, { ...options, binary: script }),
+      );
+      assert.equal(malformed.error.code, "BAD_CLI_OUTPUT");
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1460,6 +3541,19 @@ test("scoped routes read and create changes in a disposable real OpenSpec projec
       });
       assert.equal(created.status, 200);
       assert.equal((await created.json()).change, "another-change");
+      for (const [name, goal] of [
+        ["name-only-change", ""],
+        ["whitespace-goal-change", " \n\t "],
+      ]) {
+        const scaffold = await post("/create", { expectedRoot: root, name, goal });
+        assert.equal(scaffold.status, 200);
+        assert.equal((await scaffold.json()).change, name);
+        const content = await readFile(
+          join(directory, "openspec", "changes", name, ".openspec.yaml"),
+          "utf8",
+        );
+        assert.equal(parseYaml(content).goal, undefined);
+      }
     });
   });
 });
@@ -1836,6 +3930,101 @@ test("creation stays in the validated root after a selected-directory alias move
   });
 });
 
+test("setup pins the originating canonical directory before a selected-directory alias retargets", async () => {
+  const base = await mkdtemp(join(tempDirectory, "openspec-setup-alias-"));
+  const home = join(base, "home");
+  const homeVariables = [
+    "HOME",
+    "USERPROFILE",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "XDG_DATA_DIRS",
+    "XDG_CONFIG_DIRS",
+    "CODEX_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "VIBE_HOME",
+    "HERMES_HOME",
+    "AUTOHAND_HOME",
+    "GROK_HOME",
+    "SARVAM_HOME",
+    "REASONIX_HOME",
+    "FLATPAK_XDG_CONFIG_HOME",
+  ];
+  const savedEnvironment = Object.fromEntries(
+    homeVariables.map((name) => [name, process.env[name]]),
+  );
+  for (const name of homeVariables)
+    process.env[name] =
+      name === "HOME" || name === "USERPROFILE" ? home : join(home, name.toLowerCase());
+  await mkdir(home);
+  const first = join(base, "first"),
+    second = join(base, "second"),
+    alias = join(base, "selected");
+  await mkdir(first);
+  await mkdir(second);
+  await symlink(first, alias, "dir");
+  const calls = [];
+  let retargeted = false,
+    writes = 0;
+  try {
+    await withService(
+      async (url) => {
+        const response = await fetch(`${url}/setup`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: alias }),
+        });
+        const value = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(value));
+        assert.deepEqual(
+          (await readdir(first)).filter((name) => name !== ".agents"),
+          ["openspec"],
+          "setup must initialise the originating directory",
+        );
+        assert.deepEqual(
+          await readdir(second),
+          [],
+          "setup must not initialise the replacement alias target",
+        );
+        assert.equal(value.root, first);
+        assert.equal(writes, 1);
+        assert.deepEqual(calls.find((call) => call.args[0] === "init").args, [
+          "init",
+          "--tools",
+          "opencode",
+        ]);
+        assert.equal(
+          calls.every((call) => call.directory === first),
+          true,
+          "preflight, init and verification must all use the pinned directory",
+        );
+      },
+      async (directory, args, remaining, options) => {
+        calls.push({ directory, args });
+        if (args[0] === "init") writes++;
+        const result = await runOpenSpec(directory, args, remaining, options);
+        if (args[0] === "context" && !retargeted) {
+          retargeted = true;
+          await rm(alias);
+          await symlink(second, alias, "dir");
+        }
+        return result;
+      },
+    );
+  } finally {
+    for (const [name, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
 test("creation stays in the validated registered store when its pointer changes", async () => {
   const base = await mkdtemp(join(tempDirectory, "openspec-create-store-race-"));
   const env = {
@@ -1900,10 +4089,122 @@ test("creation stays in the validated registered store when its pointer changes"
   }
 });
 
+test("creation accepts blank goals and preserves supplied inner text in exact CLI arguments", async (t) => {
+  const root = await mockProject("openspec-optional-goal-");
+  try {
+    for (const [label, goal, expected] of [
+      ["empty", "", ["new", "change", "optional-goal"]],
+      ["whitespace", " \n\t ", ["new", "change", "optional-goal"]],
+      [
+        "multiline",
+        ' \n Ship "A"  & 日本語\n  with B \n ',
+        ["new", "change", "optional-goal", "--goal", 'Ship "A"  & 日本語\n  with B'],
+      ],
+    ]) {
+      await t.test(label, async () => {
+        const calls = [];
+        await withService(
+          async (url) => {
+            const response = await fetch(`${url}/create`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({
+                directory: root,
+                expectedRoot: root,
+                name: "optional-goal",
+                goal,
+              }),
+            });
+            assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+            assert.deepEqual(await response.json(), { root, change: "optional-goal" });
+            assert.deepEqual(calls, [
+              { directory: root, args: ["context"] },
+              { directory: root, args: ["context"] },
+              { directory: root, args: ["context"] },
+              { directory: root, args: expected },
+              { directory: root, args: ["context"] },
+            ]);
+          },
+          async (directory, args) => {
+            calls.push({ directory, args });
+            return {
+              ok: true,
+              value: { root: { path: root }, change: { id: "optional-goal" } },
+            };
+          },
+        );
+      });
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("creation rejects missing or non-string goals without relaxing other required strings", async () => {
+  const root = await mockProject("openspec-goal-type-");
+  const calls = [];
+  try {
+    await withService(
+      async (url) => {
+        for (const goal of [undefined, null, 0, false, [], {}]) {
+          const response = await fetch(`${url}/create`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              name: "optional-goal",
+              goal,
+            }),
+          });
+          assert.equal(response.status, 400);
+          assert.equal((await response.json()).error.code, "BAD_REQUEST");
+        }
+        for (const [path, field] of [
+          ["/create", "name"],
+          ["/create", "expectedRoot"],
+          ["/changes", "directory"],
+          ["/tasks", "change"],
+          ["/document", "artifactId"],
+        ]) {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              name: "optional-goal",
+              goal: "",
+              change: "optional-goal",
+              artifactId: "proposal",
+              [field]: "",
+            }),
+          });
+          assert.equal(response.status, 400, `${path} ${field}`);
+          assert.equal((await response.json()).error.code, "BAD_REQUEST");
+        }
+        assert.deepEqual(calls, []);
+      },
+      async (_directory, args) => {
+        calls.push(args);
+        throw new Error("Invalid input must not dispatch a command.");
+      },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("creation distinguishes local rejection from outcomes after dispatch", async () => {
   const root = await mockProject("openspec-outcome-");
   try {
-    for (const outcome of ["transport", "malformed", "unexpected"]) {
+    const script = join(root, "launched-cli");
+    await writeFile(
+      script,
+      '#!/usr/bin/env node\nconsole.log(JSON.stringify({ status: [{ message: "CLI_UNSUPPORTED_LAUNCHER" }] })); process.exitCode = 2;\n',
+    );
+    await chmod(script, 0o700);
+    for (const outcome of ["transport", "malformed", "unexpected", "launched"]) {
       const calls = [];
       await withService(
         async (url) => {
@@ -1929,6 +4230,7 @@ test("creation distinguishes local rejection from outcomes after dispatch", asyn
         async (_directory, args) => {
           calls.push(args[0]);
           if (args[0] === "context") return { ok: true, value: { root: { path: root } } };
+          if (outcome === "launched") return runOpenSpec(root, args, 2000, { binary: script });
           if (outcome === "transport")
             return {
               ok: false,
@@ -2262,4 +4564,73 @@ test("service reads a document only from the selected change", async () => {
 test("manifest declares the host-managed OpenSpec service", async () => {
   const manifest = await readFile(new URL("../package.json", import.meta.url), "utf8");
   assert.equal(parseManifestJson(manifest).ok, true);
+  const source = JSON.parse(manifest);
+  assert.equal(source.dependencies["@aiworker/sdk"], "2.8.1");
+  assert.equal(source.aiworker.engines.aiworker, ">=2.8.0");
+  const parsed = parseManifestJson(manifest);
+  assert.equal(parsed.ok, true);
+  for (const contributes of [source.aiworker.contributes, parsed.manifest.contributes]) {
+    if (releaseFeatures.workStatus) {
+      assert.deepEqual(contributes.statusSection, {
+        entry: "panel/status.html",
+        title: "OpenSpec",
+        height: 160,
+        requiresProject: true,
+      });
+    } else {
+      assert.equal(
+        Object.hasOwn(contributes, "statusSection"),
+        false,
+        "Work Status is disabled; omit its host contribution",
+      );
+    }
+  }
+  assert.equal(source.aiworker.contributes.panel.mobile, true);
+  assert.deepEqual(source.aiworker.contributes.capabilities, ["prompt", "sessions", "model"]);
+});
+
+test("hosted service emits native SDK notifications with its service token", async () => {
+  const { createHostedService } = await import("../service/main.js");
+  assert.equal(typeof createHostedService, "function");
+  const requests = [];
+  const callback = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    requests.push({
+      path: request.url,
+      token: request.headers.authorization,
+      body: JSON.parse(body),
+    });
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ result: { delivered: true } }));
+  });
+  await new Promise((resolve) => callback.listen(0, "127.0.0.1", resolve));
+  const service = createHostedService({
+    OPENCHAMBER_SERVICE_TOKEN: "sdk-test-token",
+    OPENCHAMBER_HOST_CALLBACK_URL: `http://127.0.0.1:${callback.address().port}`,
+  });
+  await new Promise((resolve) => service.listen(0, "127.0.0.1", resolve));
+  try {
+    const result = await fetch(`http://127.0.0.1:${service.address().port}/settings/notify`, {
+      method: "POST",
+      headers: { authorization: "Bearer sdk-test-token" },
+      body: JSON.stringify({ directory: "/fixture", key: "tooltips" }),
+    });
+    assert.equal(result.status, 200);
+    assert.deepEqual(requests, [
+      {
+        path: "/service/call",
+        token: "Bearer sdk-test-token",
+        body: {
+          method: "panels.emit",
+          input: { topic: "settings-changed", data: { key: "tooltips" } },
+        },
+      },
+    ]);
+  } finally {
+    await Promise.all([
+      new Promise((resolve) => service.close(resolve)),
+      new Promise((resolve) => callback.close(resolve)),
+    ]);
+  }
 });

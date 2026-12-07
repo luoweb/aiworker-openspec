@@ -1,15 +1,19 @@
+import { strings } from "./i18n.js";
 import { mountBadge, mountButton, mountTabs } from "@aiworker/sdk/ui";
-import { documentKey, type DocumentDescriptor, type Task } from "../contracts.js";
+import { documentKey, type Task } from "../contracts.js";
 import type { DerivedChange } from "../model.js";
 import type { ReadState } from "./resources.js";
-import { mountDocumentView } from "./document-view.js";
+import { mountDocumentPanel } from "./document-panel.js";
 import { mountTasksView } from "./tasks-view.js";
-import { stageLabel } from "./workflow.js";
-import { strings } from "./i18n.js";
+import { stageLabel, type Workflow } from "./workflow.js";
 import { mountPrimaryAction, type PrimaryIntent } from "./primary-action.js";
 import { addButtonIcon } from "./button-icon.js";
-import { mountAreaBadges } from "./area-badges.js";
 import { documentFormat } from "./document-renderer.js";
+import { mountDocumentLayout } from "./layout.js";
+import { tooltip } from "./tooltips.js";
+import { mountActivity, type Activity } from "./activity.js";
+import { mountMetadata, type MetadataState } from "./metadata-view.js";
+import { mountBackButton, mountRefreshTime, type Notify } from "./presentation.js";
 
 export type DetailState = {
   change: DerivedChange;
@@ -19,8 +23,14 @@ export type DetailState = {
   tasks: ReadState<Task[]> | null;
   unavailable: boolean;
   loading: boolean;
+  refreshedAt: number | null;
   refreshError: string | null;
   pending?: boolean;
+  archived?: boolean;
+  available?: ReadonlySet<Workflow> | null;
+  activity?: Activity | null;
+  openSession?: (id: string) => void;
+  metadata: MetadataState;
   primaryAction: (intent: PrimaryIntent) => void;
 };
 
@@ -53,59 +63,34 @@ export function taskArtifact(change: DerivedChange): string | null {
 export function mountDetailView(
   root: HTMLElement,
   callbacks: {
+    notify: Notify;
     close: () => void;
     copyName: () => void;
     selectArtifact: (artifact: string) => void;
     selectTasks: () => void;
-    retryTasks: () => void;
-    retryDocument: (artifact: string, selector: string) => void;
-    action: (intent: "primary" | "verify" | "explore") => void;
+    action: (intent: PrimaryIntent) => void;
     delete: () => void;
     refresh: () => void;
     openUrl: (url: string) => void;
   },
 ) {
-  const shell = document.createElement("section");
-  shell.className = "detail";
+  const layout = mountDocumentLayout(root, "detail");
+  const { shell, header } = layout;
   shell.hidden = true;
-  const header = document.createElement("header");
-  header.className = "detail-header";
-  const body = document.createElement("div");
-  body.className = "view-body detail-body";
+  header.classList.add("detail-header");
+  const content = layout.content;
+  content.classList.add("detail-content");
   const titleRow = document.createElement("div");
   titleRow.className = "detail-title-row";
   const backRoot = document.createElement("span");
-  backRoot.className = "detail-back";
-  const back = mountButton(backRoot, {
-    label: "",
-    variant: "ghost",
-    size: "sm",
-    onClick: callbacks.close,
-  });
-  const backButton = backRoot.querySelector("button")!;
-  const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  chevron.setAttribute("viewBox", "0 0 24 24");
-  chevron.setAttribute("width", "16");
-  chevron.setAttribute("height", "16");
-  chevron.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "m15 5-7 7 7 7");
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  chevron.append(path);
-  backButton.prepend(chevron);
-  backButton.setAttribute("aria-label", strings.backToChanges);
-  backButton.title = strings.backToChanges;
+  const back = mountBackButton(backRoot, callbacks.close);
   const title = document.createElement("h1");
   title.id = "change-detail-title";
   shell.setAttribute("aria-labelledby", title.id);
   const titleGroup = document.createElement("div");
   titleGroup.className = "detail-title-group";
   const nameGroup = document.createElement("div");
-  nameGroup.className = "detail-name-group";
+  nameGroup.className = "detail-name-group title-name-row";
   const copyRoot = document.createElement("span");
   copyRoot.className = "detail-copy";
   const copy = mountButton(copyRoot, {
@@ -116,98 +101,69 @@ export function mountDetailView(
   });
   const copyButton = copyRoot.querySelector("button")!;
   copyButton.setAttribute("aria-label", strings.copyChangeName);
-  copyButton.title = strings.copyChangeName;
+  tooltip(copyButton, "Copy change name");
   addButtonIcon(copyRoot, "copy");
   nameGroup.append(title, copyRoot);
   titleGroup.append(nameGroup);
-  const areas = mountAreaBadges(titleGroup);
   titleRow.append(backRoot, titleGroup);
   const headingActions = document.createElement("div");
   headingActions.className = "detail-heading-actions";
   const refreshRoot = document.createElement("span");
   refreshRoot.className = "refresh-control";
   const refresh = mountButton(refreshRoot, {
-    label: strings.refresh,
+    label: "",
     variant: "ghost",
     size: "sm",
     onClick: callbacks.refresh,
   });
   addButtonIcon(refreshRoot, "refresh");
+  refreshRoot.querySelector("button")!.setAttribute("aria-label", "Refresh");
+  tooltip(refreshRoot.querySelector("button")!, "Refresh");
   const deleteRoot = document.createElement("span");
   deleteRoot.className = "detail-delete";
   const deleteAction = mountButton(deleteRoot, {
-    label: strings.delete,
+    label: "",
     variant: "destructive",
     size: "sm",
     onClick: callbacks.delete,
   });
   const deleteButton = deleteRoot.querySelector("button")!;
   deleteButton.setAttribute("aria-label", strings.deleteChange);
-  deleteButton.title = strings.deleteChange;
+  tooltip(deleteButton, "Delete change");
   addButtonIcon(deleteRoot, "delete");
-  headingActions.append(refreshRoot, deleteRoot);
-  const goal = document.createElement("p");
-  goal.className = "goal";
-  goal.setAttribute("role", "region");
-  goal.setAttribute("aria-label", strings.recordedObjective);
-  goal.tabIndex = 0;
+  headingActions.append(deleteRoot, refreshRoot);
+  const refreshTime = mountRefreshTime(headingActions);
+  const metadataRoot = layout.properties;
+  metadataRoot.classList.add("detail-metadata");
+  const metadata = mountMetadata(metadataRoot, callbacks.notify);
   const stage = document.createElement("div");
   stage.className = "stage-label";
-  const stageBadge = mountBadge(stage, { label: strings.stagePlanning, tone: "neutral" });
+  const stageBadge = mountBadge(stage, { label: "Planning", tone: "neutral" });
+  let openSession: (id: string) => void = () => {};
+  const activity = mountActivity(nameGroup, (id) => openSession(id));
   titleRow.append(stage);
-  const unavailable = document.createElement("p");
-  unavailable.className = "notice error detail-issue";
-  const refreshIssue = document.createElement("div");
-  refreshIssue.className = "notice error detail-refresh-issue";
-  const refreshMessage = document.createElement("span");
-  const retryRoot = document.createElement("span");
-  const retry = mountButton(retryRoot, {
-    label: strings.retry,
-    variant: "secondary",
-    size: "sm",
-    onClick: callbacks.refresh,
-  });
-  refreshIssue.append(refreshMessage, retryRoot);
   const tabs = document.createElement("nav");
   tabs.className = "artifact-tabs";
   tabs.setAttribute("aria-label", strings.planningArtefacts);
-  const toolbar = document.createElement("div");
-  toolbar.className = "detail-toolbar";
-  toolbar.append(tabs, headingActions);
-  header.append(titleRow, goal);
-  const content = document.createElement("div");
-  content.className = "detail-content";
-  content.id = "change-detail-panel";
-  content.setAttribute("role", "tabpanel");
-  content.tabIndex = 0;
+  const toolbar = layout.toolbar;
+  toolbar.classList.add("detail-toolbar");
+  toolbar.append(tabs);
+  header.append(titleRow);
+  const panel = layout.panel;
+  panel.id = "change-detail-panel";
   const readinessNote = document.createElement("p");
   readinessNote.className = "readiness-note";
   const documents = document.createElement("section");
+  const documentPanel = mountDocumentPanel(documents, callbacks);
   const tasks = document.createElement("section");
-  const tasksView = mountTasksView(tasks, callbacks.retryTasks);
-  content.append(readinessNote, documents, tasks);
-  const footer = document.createElement("footer");
-  footer.className = "detail-footer";
+  const tasksView = mountTasksView(tasks);
+  panel.append(readinessNote, documents, tasks);
+  const footer = layout.actions;
+  layout.footer.classList.add("detail-footer");
   const actionRoot = document.createElement("span");
   const action = mountPrimaryAction(actionRoot);
-  const verifyRoot = document.createElement("span");
-  const verify = mountButton(verifyRoot, {
-    label: strings.verify,
-    variant: "secondary",
-    size: "sm",
-    onClick: () => callbacks.action("verify"),
-  });
-  const exploreRoot = document.createElement("span");
-  const explore = mountButton(exploreRoot, {
-    label: strings.explore,
-    variant: "secondary",
-    size: "sm",
-    onClick: () => callbacks.action("explore"),
-  });
-  footer.append(exploreRoot, verifyRoot, actionRoot);
-  body.append(toolbar, unavailable, refreshIssue, content);
-  shell.append(header, body, footer);
-  root.append(shell);
+  footer.append(actionRoot);
+  layout.utilities.append(headingActions);
   let currentOwner: string | null = null;
   let tabSignature = "";
   const tabControl = mountTabs(tabs, {
@@ -220,47 +176,17 @@ export function mountDetailView(
       else if (id.startsWith("artifact:")) callbacks.selectArtifact(id.slice("artifact:".length));
     },
   });
-  tabs.querySelector("[role=tablist]")?.setAttribute("aria-label", strings.planningArtefacts);
-  const files = new Map<
-    string,
-    { node: HTMLDetailsElement; view: ReturnType<typeof mountDocumentView> }
-  >();
+  tabs.querySelector("[role=tablist]")?.setAttribute("aria-label", "Planning artefacts");
   let changeId = "";
-  let artifactId = "";
   let scrollSelection = "";
   function reset() {
-    areas.update([]);
+    metadata.update(null);
     tasksView.reset();
     tabControl.update({ items: [], activeId: "" });
     tabSignature = "";
-    for (const file of files.values()) file.view.dispose();
-    files.clear();
-    documents.replaceChildren();
-    artifactId = "";
+    documentPanel.reset();
     scrollSelection = "";
-  }
-  function file(descriptor: DocumentDescriptor) {
-    const key = documentKey(descriptor.artifactId, descriptor.selector);
-    let entry = files.get(key);
-    if (!entry) {
-      const node = document.createElement("details");
-      const summary = document.createElement("summary");
-      const path = document.createElement("span");
-      path.textContent = descriptor.label;
-      const status = document.createElement("span");
-      status.className = "document-status";
-      summary.append(path, status);
-      const body = document.createElement("div");
-      const view = mountDocumentView(body, { openUrl: callbacks.openUrl });
-      node.append(summary, body);
-      node.addEventListener("toggle", () => {
-        if (node.open)
-          for (const other of files.values()) if (other.node !== node) other.node.open = false;
-      });
-      entry = { node, view };
-      files.set(key, entry);
-    }
-    return entry;
+    content.scrollTop = 0;
   }
   return {
     update(state: DetailState | null) {
@@ -275,40 +201,28 @@ export function mountDetailView(
         changeId = state.change.id;
       }
       title.textContent = state.change.id;
-      areas.update(state.change.affectedAreas);
-      backButton.setAttribute("aria-label", strings.backToChanges);
-      backButton.title = strings.backToChanges;
-      copyButton.setAttribute("aria-label", strings.copyChangeName);
-      copyButton.title = strings.copyChangeName;
-      deleteButton.setAttribute("aria-label", strings.deleteChange);
-      deleteButton.title = strings.deleteChange;
-      goal.setAttribute("aria-label", strings.recordedObjective);
-      tabs.setAttribute("aria-label", strings.planningArtefacts);
-      tabs.querySelector("[role=tablist]")?.setAttribute("aria-label", strings.planningArtefacts);
-      goal.textContent = state.change.goal ?? strings.goalUnavailable;
+      openSession = state.openSession ?? (() => {});
+      activity.update(state.archived ? null : (state.activity ?? null));
+      metadata.update(state.metadata);
       stageBadge.update({
-        label: stageLabel(state.change.stage),
+        label: state.archived ? "Archived" : stageLabel(state.change.stage),
         tone: tones[state.change.stage],
       });
-      unavailable.hidden = !state.unavailable;
-      unavailable.textContent = state.unavailable ? strings.changeUnavailableDetail : "";
-      refresh.update({ label: strings.refresh, loading: state.loading });
-      refreshMessage.textContent = state.refreshError ?? "";
-      refreshIssue.hidden = !state.refreshError;
-      retry.update({ label: strings.retry, disabled: state.loading });
-      action.update({
-        id: state.change.id,
-        stage: state.change.stage,
-        disabled: state.unavailable,
-        pending: state.pending,
-        action: state.primaryAction,
-      });
-      exploreRoot.hidden = state.change.stage !== "planning";
-      explore.update({ label: strings.explore, disabled: state.unavailable });
-      deleteAction.update({ label: strings.delete, disabled: state.unavailable });
-      verifyRoot.hidden = state.change.stage !== "complete";
-      verify.update({ label: strings.verify, disabled: state.unavailable });
-      currentOwner = taskArtifact(state.change);
+      refresh.update({ loading: state.loading });
+      refreshTime.update(state.refreshedAt);
+      if (!state.archived)
+        action.update({
+          id: state.change.id,
+          stage: state.change.stage,
+          disabled: state.unavailable,
+          pending: state.pending,
+          action: state.primaryAction,
+          available: state.available,
+        });
+      actionRoot.hidden = !!state.archived;
+      deleteRoot.hidden = !!state.archived;
+      deleteAction.update({ disabled: state.unavailable });
+      currentOwner = state.archived ? null : taskArtifact(state.change);
       const items = state.change.artifacts.map((item) => ({
         id: tabId(item.id),
         label: artifactLabel(item.id),
@@ -320,12 +234,8 @@ export function mountDetailView(
               ? state.change.totalTasks
               : undefined,
       }));
-      if (!currentOwner)
-        items.push({
-          id: fallbackId,
-          label: strings.artefactTasks,
-          count: state.change.totalTasks,
-        });
+      if (!currentOwner && !state.archived)
+        items.push({ id: fallbackId, label: "Tasks", count: state.change.totalTasks });
       const activeId =
         state.activeView === "tasks"
           ? currentOwner
@@ -339,7 +249,7 @@ export function mountDetailView(
         tabSignature = signature;
         tabs.querySelectorAll<HTMLElement>("[role=tab]").forEach((tab, index) => {
           tab.id = `change-detail-tab-${index}`;
-          tab.setAttribute("aria-controls", content.id);
+          tab.setAttribute("aria-controls", panel.id);
         });
         if (focused) tabs.querySelector<HTMLElement>('[role=tab][aria-selected="true"]')?.focus();
       }
@@ -349,7 +259,7 @@ export function mountDetailView(
         const label = `${items[index].label} · ${readiness[artifact.status]()}${items[index].count === undefined ? "" : ` ${items[index].count}`}`;
         if (tab.getAttribute("aria-label") !== label) tab.setAttribute("aria-label", label);
       });
-      content.setAttribute(
+      panel.setAttribute(
         "aria-labelledby",
         tabs.querySelector('[role=tab][aria-selected="true"]')?.id ?? "",
       );
@@ -369,65 +279,55 @@ export function mountDetailView(
           ? strings.readinessReadyMessage
           : selected?.status === "blocked"
             ? unresolved.length
-              ? strings.readinessBlockedMessage(unresolved.join(", "))
+              ? `Blocked until ${unresolved.join(", ")} is written or skipped.`
               : strings.readinessBlockedNoDetails
             : selected?.status === "skipped"
               ? strings.readinessSkippedMessage
               : "";
-      documents.hidden = state.activeView === "tasks";
-      tasks.hidden = state.activeView !== "tasks";
+      documents.hidden = !!state.refreshError || (!state.archived && state.activeView === "tasks");
+      tasks.hidden = !!state.refreshError || !!state.archived || state.activeView !== "tasks";
       if (state.activeView === "tasks" && !state.refreshError)
         tasksView.update(state.tasks, !state.unavailable, readinessMessage);
-      const nextScrollSelection = `${state.activeView}:${state.selectedArtifact}`;
-      if (scrollSelection !== nextScrollSelection) {
-        scrollSelection = nextScrollSelection;
-        content.scrollTop = 0;
-      }
-      if (artifactId !== state.selectedArtifact) {
-        artifactId = state.selectedArtifact;
-        for (const entry of files.values()) entry.node.open = false;
-      }
       const available = (state.change.documents ?? []).filter(
         (item) => item.artifactId === state.selectedArtifact,
       );
       readinessNote.textContent =
         state.activeView === "document" && !state.unavailable && !available.length
           ? readinessMessage ||
-            (state.selectedArtifact ? strings.noDocumentsForArtefact : strings.noPlanningDocuments)
+            (state.selectedArtifact
+              ? "This artefact has no available documents yet."
+              : "This change has no available planning documents.")
           : "";
       readinessNote.hidden = !!state.refreshError || !readinessNote.textContent;
-      content.hidden = !!state.refreshError;
       const multi = state.selectedArtifact === "specs" || available.length > 1;
-      const current = new Set(available.map((item) => documentKey(item.artifactId, item.selector)));
-      for (const [key, entry] of files)
-        if (!current.has(key)) {
-          entry.view.dispose();
-          entry.node.remove();
-          files.delete(key);
-        }
-      for (const [index, descriptor] of available.entries()) {
-        const key = documentKey(descriptor.artifactId, descriptor.selector);
-        const entry = file(descriptor);
-        const status = entry.node.querySelector<HTMLElement>("summary .document-status");
-        if (status)
-          status.textContent = state.files.get(key)?.error ? strings.documentReadFailed : "";
-        const current = state.files.get(key);
-        entry.view.update({
-          text: current?.value ?? "",
-          format: documentFormat(descriptor.selector),
-          hasContent: current?.value !== null && !!current,
-          status:
-            !state.unavailable && !current?.error && current?.value == null
-              ? strings.loadingDocument
-              : null,
-          error: state.unavailable ? null : (current?.error?.message ?? null),
-          retry: () => callbacks.retryDocument(descriptor.artifactId, descriptor.selector),
-          canRetry: !state.unavailable,
-        });
-        entry.node.classList.toggle("single-document", !multi);
-        if (!multi) entry.node.open = true;
-        if (documents.children[index] !== entry.node)
-          documents.insertBefore(entry.node, documents.children[index] ?? null);
+      documentPanel.update(
+        available.map((descriptor) => {
+          const key = documentKey(descriptor.artifactId, descriptor.selector);
+          const current = state.files.get(key);
+          return {
+            key,
+            label: descriptor.label,
+            text: current?.value ?? "",
+            format: documentFormat(descriptor.selector),
+            hasContent: current?.value !== null && !!current,
+            status:
+              !state.unavailable && !current?.error && current?.value == null
+                ? strings.loadingDocument
+                : null,
+          };
+        }),
+        state.selectedArtifact,
+        multi,
+      );
+      const nextScrollSelection = `${state.activeView}:${state.selectedArtifact}`;
+      if (
+        scrollSelection !== nextScrollSelection &&
+        (state.selectedArtifact || (scrollSelection && state.activeView === "tasks"))
+      ) {
+        // Later tab selections start at the file, keeping its sticky controls in view.
+        if (scrollSelection) layout.alignDocument();
+        else content.scrollTop = 0;
+        scrollSelection = nextScrollSelection;
       }
     },
     dispose() {
@@ -435,13 +335,11 @@ export function mountDetailView(
       back.dispose();
       copy.dispose();
       refresh.dispose();
-      retry.dispose();
       deleteAction.dispose();
       stageBadge.dispose();
-      areas.dispose();
+      activity.dispose();
+      metadata.dispose();
       action.dispose();
-      explore.dispose();
-      verify.dispose();
       tabControl.dispose();
       tasksView.dispose();
       shell.remove();

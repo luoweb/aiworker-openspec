@@ -13,6 +13,7 @@ Thumbs.db
 
 # Repository-specific
 !openspec
+dev-host/workspace/
 
 # WorkBuddy local memory
 .workbuddy/
