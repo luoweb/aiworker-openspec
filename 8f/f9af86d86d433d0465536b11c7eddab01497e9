@@ -1,0 +1,24 @@
+panel/main.js
+  s_cc7705793baffd::t_35deac8ab61034 2948-2949
+src/panel/i18n.ts
+  s_cc7705793baffd::t_ca95bb02363024 251
+  s_cc7705793baffd::t_64c19b43a7c3a3 250
+test/panel.test.mjs
+  s_cc7705793baffd::t_1f7408f8a0a275 4955
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8ff9af86d86d433d0465536b11c7eddab01497e9",
+  "prompts": {},
+  "sessions": {
+    "s_cc7705793baffd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2dba5f1ffeTjLLe89H7NFLp5",
+        "model": "hy4-flash-free"
+      },
+      "human_author": "Robin <luoweb@users.noreply.github.com>"
+    }
+  }
+}
