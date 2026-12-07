@@ -4952,7 +4952,7 @@ test("panel follows the host locale with Simplified Chinese and falls back for z
     await panel.getByRole("button", { name: "新建变更", exact: true }).waitFor();
     await panel.getByRole("button", { name: "全部归档", exact: true }).waitFor();
     await panel.getByRole("searchbox", { name: "搜索变更" }).waitFor();
-    assert.equal(await panel.locator("html").evaluate(() => document.title), "OpenSpec 变更看板");
+    assert.equal(await panel.locator("html").evaluate(() => document.title), "规格变更看板");
     assert.equal(
       await panel.locator("html").evaluate(() => document.documentElement.lang),
       "zh-CN",
