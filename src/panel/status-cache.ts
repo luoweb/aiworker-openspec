@@ -1,4 +1,4 @@
-import { GUEST_STORAGE_VALUE_BYTES, type HostClient, type JsonValue } from "@openchamber/sdk";
+import { GUEST_STORAGE_VALUE_BYTES, type HostClient, type JsonValue } from "@aiworker/sdk";
 import { decodeListingEntry } from "../contracts.js";
 import type { BoardScope } from "./client.js";
 import { contextKey } from "./tracked-change.js";

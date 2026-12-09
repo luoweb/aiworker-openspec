@@ -1,4 +1,4 @@
-import { mountBadge, mountButton, mountTextField } from "@openchamber/sdk/ui";
+import { mountBadge, mountButton, mountTextField } from "@aiworker/sdk/ui";
 import type { Metadata } from "../contracts.js";
 import { mountAreaBadges } from "./area-badges.js";
 import { tooltip } from "./tooltips.js";

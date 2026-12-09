@@ -9804,7 +9804,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
   });
 }
 
-// node_modules/@openchamber/sdk/dist/scrollbar-style.js
+// node_modules/@aiworker/sdk/dist/scrollbar-style.js
 var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
 var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -9864,12 +9864,12 @@ function installGuestScrollbarActivity(doc) {
 }
 var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-// node_modules/@openchamber/sdk/dist/manifest.js
+// node_modules/@aiworker/sdk/dist/manifest.js
 var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
 var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
 var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-// node_modules/@openchamber/sdk/dist/session-events.js
+// node_modules/@aiworker/sdk/dist/session-events.js
 var GUEST_SESSION_EVENT_TYPES = [
   "turn-finished",
   "turn-failed",
@@ -9883,9 +9883,9 @@ var GUEST_SESSION_EVENT_TYPES = [
 var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
 var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-// node_modules/@openchamber/sdk/dist/service-host.js
+// node_modules/@aiworker/sdk/dist/service-host.js
 var SERVICE_HOST_PATH = "/service/call";
-var OPENCHAMBER_HOST_CALLBACK_URL_ENV = "OPENCHAMBER_HOST_CALLBACK_URL";
+var AIWORKER_HOST_CALLBACK_URL_ENV = "AIWORKER_HOST_CALLBACK_URL";
 var SERVICE_HOST_TIMEOUT_MS = 3e4;
 var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
 var MENTIONS_IDLE_MS = 10 * 6e4;
@@ -9901,10 +9901,10 @@ var ServiceHostError = class extends Error {
 };
 var createServiceHost = ({ env }) => {
   const call = async (method, input) => {
-    const base = env[OPENCHAMBER_HOST_CALLBACK_URL_ENV];
-    const token2 = env.OPENCHAMBER_SERVICE_TOKEN;
+    const base = env[AIWORKER_HOST_CALLBACK_URL_ENV];
+    const token2 = env.AIWORKER_SERVICE_TOKEN;
     if (!base || !token2)
-      throw new ServiceHostError("This service was not started by OpenChamber.", "HOST_UNAVAILABLE", 0);
+      throw new ServiceHostError("This service was not started by AiWorker.", "HOST_UNAVAILABLE", 0);
     let response;
     try {
       response = await fetch(`${base.replace(/\/+$/, "")}${SERVICE_HOST_PATH}`, {
@@ -9914,12 +9914,12 @@ var createServiceHost = ({ env }) => {
         signal: AbortSignal.timeout(SERVICE_HOST_TIMEOUT_MS)
       });
     } catch {
-      throw new ServiceHostError("OpenChamber did not answer.", "HOST_UNAVAILABLE", 0);
+      throw new ServiceHostError("AiWorker did not answer.", "HOST_UNAVAILABLE", 0);
     }
     const body = await response.json().catch(() => null);
     if (response.ok && body?.result !== void 0)
       return body.result;
-    throw new ServiceHostError(body?.error?.message ?? `OpenChamber answered HTTP ${response.status}.`, body?.error?.code ?? "HOST_UNAVAILABLE", response.status);
+    throw new ServiceHostError(body?.error?.message ?? `AiWorker answered HTTP ${response.status}.`, body?.error?.code ?? "HOST_UNAVAILABLE", response.status);
   };
   return {
     sessions: {
@@ -9940,7 +9940,7 @@ var createServiceHost = ({ env }) => {
   };
 };
 
-// node_modules/@openchamber/sdk/dist/contract.js
+// node_modules/@aiworker/sdk/dist/contract.js
 var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
 var GUEST_GENERATE_LATE_KEEP_MS = 60 * 6e4;
 var HOST_REQUEST_ERROR_CODES = [
@@ -9971,7 +9971,7 @@ var hostRequestErrorCodeSet = new Set(HOST_REQUEST_ERROR_CODES);
 var serviceStatusSet = new Set(SERVICE_STATUS_VALUES);
 var fileStatKindSet = new Set(GUEST_FILE_STAT_KINDS);
 
-// node_modules/@openchamber/sdk/dist/service-providers.js
+// node_modules/@aiworker/sdk/dist/service-providers.js
 var BROWSER_CONTROL_ACTIONS = [
   "browser.open",
   "browser.snapshot",
@@ -9993,23 +9993,29 @@ var NOTIFICATIONS_PROVIDER_IDLE_MS = 10 * 6e4;
 var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
 var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-// node_modules/@openchamber/sdk/dist/service-surface.js
+// node_modules/@aiworker/sdk/dist/service-surface.js
 var SURFACE_CONTROLLERS = ["none", "agent", "user"];
 var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
 // src/service.ts
 function createHostedService(env = process.env) {
-  const token2 = env.OPENCHAMBER_SERVICE_TOKEN;
-  if (!token2) throw new Error("OpenChamber service token is required.");
-  const host = createServiceHost({ env });
+  const token2 = env.AIWORKER_SERVICE_TOKEN ?? env.OPENCHAMBER_SERVICE_TOKEN;
+  if (!token2) throw new Error("AiWorker service token is required.");
+  const callback = env.AIWORKER_HOST_CALLBACK_URL ?? env.OPENCHAMBER_HOST_CALLBACK_URL;
+  const hostEnv = {
+    ...env,
+    AIWORKER_SERVICE_TOKEN: token2,
+    ...callback ? { AIWORKER_HOST_CALLBACK_URL: callback } : {}
+  };
+  const host = createServiceHost({ env: hostEnv });
   return createOpenSpecService(token2, void 0, {
     notify: async (topic, data) => {
       await host.emit(topic, data);
     }
   });
 }
-var port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
-var token = process.env.OPENCHAMBER_SERVICE_TOKEN;
+var port = Number(process.env.AIWORKER_SERVICE_PORT ?? process.env.OPENCHAMBER_SERVICE_PORT);
+var token = process.env.AIWORKER_SERVICE_TOKEN ?? process.env.OPENCHAMBER_SERVICE_TOKEN;
 if (token && Number.isSafeInteger(port) && port > 0)
   createHostedService().listen(port, "127.0.0.1");
 // Annotate the CommonJS export names for ESM import in node:

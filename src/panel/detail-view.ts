@@ -1,4 +1,5 @@
-import { mountBadge, mountButton, mountTabs } from "@openchamber/sdk/ui";
+import { strings } from "./i18n.js";
+import { mountBadge, mountButton, mountTabs } from "@aiworker/sdk/ui";
 import { documentKey, type Task } from "../contracts.js";
 import type { DerivedChange } from "../model.js";
 import type { ReadState } from "./resources.js";
@@ -39,17 +40,18 @@ const tones = {
   progress: "primary",
   complete: "success",
 } as const;
-const artifactLabels: Record<string, string> = {
-  proposal: "Proposal",
-  specs: "Specs",
-  design: "Design",
-  tasks: "Tasks",
+const artifactLabels: Record<string, () => string> = {
+  proposal: () => strings.artefactProposal,
+  specs: () => strings.artefactSpecs,
+  design: () => strings.artefactDesign,
+  tasks: () => strings.artefactTasks,
 };
+const artifactLabel = (id: string) => artifactLabels[id]?.() ?? id;
 const readiness = {
-  done: "Written",
-  ready: "Ready to write",
-  blocked: "Blocked",
-  skipped: "Skipped",
+  done: () => strings.readinessWritten,
+  ready: () => strings.readinessReady,
+  blocked: () => strings.readinessBlocked,
+  skipped: () => strings.readinessSkipped,
 } as const;
 const tabId = (id: string) => `artifact:${id}`;
 const fallbackId = "tasks:fallback";
@@ -98,7 +100,7 @@ export function mountDetailView(
     onClick: callbacks.copyName,
   });
   const copyButton = copyRoot.querySelector("button")!;
-  copyButton.setAttribute("aria-label", "Copy change name");
+  copyButton.setAttribute("aria-label", strings.copyChangeName);
   tooltip(copyButton, "Copy change name");
   addButtonIcon(copyRoot, "copy");
   nameGroup.append(title, copyRoot);
@@ -126,7 +128,7 @@ export function mountDetailView(
     onClick: callbacks.delete,
   });
   const deleteButton = deleteRoot.querySelector("button")!;
-  deleteButton.setAttribute("aria-label", "Delete change");
+  deleteButton.setAttribute("aria-label", strings.deleteChange);
   tooltip(deleteButton, "Delete change");
   addButtonIcon(deleteRoot, "delete");
   headingActions.append(deleteRoot, refreshRoot);
@@ -142,7 +144,7 @@ export function mountDetailView(
   titleRow.append(stage);
   const tabs = document.createElement("nav");
   tabs.className = "artifact-tabs";
-  tabs.setAttribute("aria-label", "Planning artefacts");
+  tabs.setAttribute("aria-label", strings.planningArtefacts);
   const toolbar = layout.toolbar;
   toolbar.classList.add("detail-toolbar");
   toolbar.append(tabs);
@@ -223,7 +225,7 @@ export function mountDetailView(
       currentOwner = state.archived ? null : taskArtifact(state.change);
       const items = state.change.artifacts.map((item) => ({
         id: tabId(item.id),
-        label: artifactLabels[item.id] ?? item.id,
+        label: artifactLabel(item.id),
         count:
           item.id === "specs"
             ? (state.change.documents ?? []).filter((document) => document.artifactId === item.id)
@@ -254,7 +256,7 @@ export function mountDetailView(
       tabs.querySelectorAll<HTMLElement>("[role=tab]").forEach((tab, index) => {
         const artifact = state.change.artifacts[index];
         if (!artifact) return;
-        const label = `${items[index].label} · ${readiness[artifact.status]}${items[index].count === undefined ? "" : ` ${items[index].count}`}`;
+        const label = `${items[index].label} · ${readiness[artifact.status]()}${items[index].count === undefined ? "" : ` ${items[index].count}`}`;
         if (tab.getAttribute("aria-label") !== label) tab.setAttribute("aria-label", label);
       });
       panel.setAttribute(
@@ -274,13 +276,13 @@ export function mountDetailView(
         }) ?? [];
       const readinessMessage =
         selected?.status === "ready"
-          ? "Ready to write this artefact. Continue planning in chat."
+          ? strings.readinessReadyMessage
           : selected?.status === "blocked"
             ? unresolved.length
               ? `Blocked until ${unresolved.join(", ")} is written or skipped.`
-              : "Blocked by planning prerequisites; their details are not available."
+              : strings.readinessBlockedNoDetails
             : selected?.status === "skipped"
-              ? "This artefact was skipped."
+              ? strings.readinessSkippedMessage
               : "";
       documents.hidden = !!state.refreshError || (!state.archived && state.activeView === "tasks");
       tasks.hidden = !!state.refreshError || !!state.archived || state.activeView !== "tasks";
@@ -310,7 +312,7 @@ export function mountDetailView(
             hasContent: current?.value !== null && !!current,
             status:
               !state.unavailable && !current?.error && current?.value == null
-                ? "Loading document…"
+                ? strings.loadingDocument
                 : null,
           };
         }),

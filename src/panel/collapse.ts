@@ -1,4 +1,4 @@
-import type { HostClient } from "@openchamber/sdk";
+import type { HostClient } from "@aiworker/sdk";
 
 export type CollapseState = Record<string, boolean>;
 export const collapseDefaults = (): CollapseState => ({

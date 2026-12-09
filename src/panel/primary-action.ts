@@ -1,6 +1,7 @@
-import { mountMenu, type MenuItem } from "@openchamber/sdk/ui";
+import { mountMenu, type MenuItem } from "@aiworker/sdk/ui";
 import type { Stage } from "../model.js";
 import { mountWorkflowButton } from "./workflow-button.js";
+import { strings } from "./i18n.js";
 import {
   workflowDestinations,
   stageWorkflows,
@@ -18,8 +19,26 @@ type State = {
   action: (intent: PrimaryIntent) => void;
 };
 
-const actionLabel = (workflow: Workflow) =>
-  workflow === "ff" ? "Fast-forward" : workflow[0]!.toUpperCase() + workflow.slice(1);
+const actionLabel = (workflow: Workflow): string => {
+  switch (workflow) {
+    case "propose":
+      return strings.actionPropose;
+    case "ff":
+      return strings.workflowFf;
+    case "continue":
+      return strings.actionContinue;
+    case "explore":
+      return strings.explore;
+    case "apply":
+      return strings.actionApply;
+    case "update":
+      return strings.workflowUpdate;
+    case "verify":
+      return strings.verify;
+    case "archive":
+      return strings.actionArchive;
+  }
+};
 
 export function mountPrimaryAction(root: HTMLElement) {
   root.classList.add("workflow-actions");
@@ -31,7 +50,7 @@ export function mountPrimaryAction(root: HTMLElement) {
   let opened: State | null = null;
   const moreRoot = document.createElement("span");
   const more = mountMenu(moreRoot, {
-    label: "More",
+    label: strings.moreLabel,
     variant: "secondary",
     size: "sm",
     items: [],
@@ -59,7 +78,7 @@ export function mountPrimaryAction(root: HTMLElement) {
     },
   });
   const trigger = moreRoot.querySelector("button")!;
-  trigger.setAttribute("aria-label", "More");
+  trigger.setAttribute("aria-label", strings.moreLabel);
   const capture = (event: Event) => {
     if (!state || state.disabled || state.pending) {
       event.preventDefault();
@@ -92,7 +111,7 @@ export function mountPrimaryAction(root: HTMLElement) {
         }
         const label = actionLabel(workflow);
         const destinations = workflowDestinations(workflow);
-        const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+        const hint = strings.addToChatHint(label, destinations.includes("worktree"));
         control.handle.update({
           label,
           variant: workflow === offered[0] ? "default" : "secondary",
@@ -104,7 +123,7 @@ export function mountPrimaryAction(root: HTMLElement) {
             .filter((destination) => destination !== "current")
             .map((destination) => ({
               id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
+              label: destination === "chat" ? strings.newChat : strings.newWorktree,
               disabled: next.disabled || next.pending,
             })),
           select: (id) => {
@@ -121,12 +140,14 @@ export function mountPrimaryAction(root: HTMLElement) {
         if (items.length) items.push({ separator: true });
         const label = actionLabel(workflow);
         for (const destination of workflowDestinations(workflow)) {
-          const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[
-            destination
-          ];
+          const place = {
+            current: strings.placeCurrent,
+            chat: strings.placeChat,
+            worktree: strings.placeWorktree,
+          }[destination];
           items.push({
             id: `${workflow}:${destination}`,
-            label: `${label} in ${place}`,
+            label: strings.inPlaceLabel(label, place),
             disabled: next.disabled || next.pending,
           });
         }

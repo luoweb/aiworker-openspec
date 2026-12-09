@@ -1,4 +1,5 @@
-import { mountProgress } from "@openchamber/sdk/ui";
+import { strings } from "./i18n.js";
+import { mountProgress } from "@aiworker/sdk/ui";
 import type { Task } from "../contracts.js";
 import type { ReadState } from "./resources.js";
 
@@ -7,7 +8,7 @@ export function mountTasksView(root: HTMLElement) {
   const summary = document.createElement("p");
   summary.className = "content-status";
   const progressRoot = document.createElement("div");
-  const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
+  const progress = mountProgress(progressRoot, { value: 0, label: strings.taskCompletion });
   const list = document.createElement("ol");
   list.className = "task-rows";
   root.append(summary, progressRoot, list);
@@ -24,8 +25,8 @@ export function mountTasksView(root: HTMLElement) {
         tasks.length || state?.error || !retryable
           ? ""
           : state?.pending
-            ? "Loading tasks…"
-            : emptyMessage || "No tasks tracked yet.";
+            ? strings.loadingTasks
+            : emptyMessage || strings.noTasksTracked;
       summary.hidden = !summary.textContent;
       progressRoot.hidden = !tasks.length;
       progress.update({
@@ -54,7 +55,7 @@ export function mountTasksView(root: HTMLElement) {
         }
         item.row.classList.toggle("done", task.done);
         item.mark.textContent = task.done ? "✓" : "○";
-        item.mark.setAttribute("aria-label", task.done ? "Complete" : "Pending");
+        item.mark.setAttribute("aria-label", task.done ? strings.complete : strings.pending);
         item.label.textContent = task.description;
         if (list.children[index] !== item.row)
           list.insertBefore(item.row, list.children[index] ?? null);

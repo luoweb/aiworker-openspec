@@ -1,5 +1,5 @@
-import type { HostClient } from "@openchamber/sdk";
-import { mountButton, mountCheckbox, mountSwitch, mountTextField } from "@openchamber/sdk/ui";
+import type { HostClient } from "@aiworker/sdk";
+import { mountButton, mountCheckbox, mountSwitch, mountTextField } from "@aiworker/sdk/ui";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { setTooltips, tooltip } from "./tooltips.js";
 import { createNotifier, fieldLabelRow, mountAlert, mountIconButton } from "./presentation.js";

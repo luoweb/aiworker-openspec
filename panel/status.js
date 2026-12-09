@@ -1,10 +1,10 @@
 "use strict";
 (() => {
-  // node_modules/@openchamber/sdk/dist/api-version.js
-  var OPENCHAMBER_SDK_CHANNEL = "openchamber.sdk";
-  var OPENCHAMBER_SDK_API_VERSION = 1;
+  // node_modules/@aiworker/sdk/dist/api-version.js
+  var AIWORKER_SDK_CHANNEL = "aiworker.sdk";
+  var AIWORKER_SDK_API_VERSION = 1;
 
-  // node_modules/@openchamber/sdk/dist/scrollbar-style.js
+  // node_modules/@aiworker/sdk/dist/scrollbar-style.js
   var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
   var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -64,15 +64,15 @@
   }
   var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-  // node_modules/@openchamber/sdk/dist/workspace.js
+  // node_modules/@aiworker/sdk/dist/workspace.js
   var GUEST_STORAGE_KEY_MAX = 128;
   var GUEST_STORAGE_VALUE_BYTES = 65536;
 
-  // node_modules/@openchamber/sdk/dist/shells.js
+  // node_modules/@aiworker/sdk/dist/shells.js
   var GUEST_SHELL_ID_MAX = 128;
   var GUEST_SHELL_OUTPUT_TAIL_MAX = 65536;
 
-  // node_modules/@openchamber/sdk/dist/microphone.js
+  // node_modules/@aiworker/sdk/dist/microphone.js
   var GUEST_MICROPHONE_SAMPLE_RATE_MIN = 8e3;
   var GUEST_MICROPHONE_SAMPLE_RATE_MAX = 192e3;
   var GUEST_MICROPHONE_OPEN_TIMEOUT_MS = 12e4;
@@ -117,7 +117,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/status-controls.js
+  // node_modules/@aiworker/sdk/dist/status-controls.js
   var GUEST_STATUS_CONTROLS_MAX = 4;
   var GUEST_STATUS_CONTROL_ID = /^[a-z][a-z0-9-]{0,39}$/;
   var GUEST_STATUS_CONTROL_LABEL_MAX = 60;
@@ -160,12 +160,12 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/manifest.js
+  // node_modules/@aiworker/sdk/dist/manifest.js
   var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
   var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
   var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-  // node_modules/@openchamber/sdk/dist/session-events.js
+  // node_modules/@aiworker/sdk/dist/session-events.js
   var GUEST_SESSION_EVENT_TYPES = [
     "turn-finished",
     "turn-failed",
@@ -179,11 +179,11 @@
   var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
   var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-  // node_modules/@openchamber/sdk/dist/service-host.js
+  // node_modules/@aiworker/sdk/dist/service-host.js
   var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
   var MENTIONS_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/file-editor.js
+  // node_modules/@aiworker/sdk/dist/file-editor.js
   var GUEST_FILE_EDITOR_CONTENT_MAX = 2e7;
   var GUEST_FILE_EDITOR_VERSION_MAX = 256;
   var fileEditorPayloadSize = (value) => "bytes" in value ? value.bytes.byteLength : value.content.length;
@@ -202,7 +202,7 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/popover.js
+  // node_modules/@aiworker/sdk/dist/popover.js
   var GUEST_POPOVER_ID = /^[A-Za-z0-9_-]{1,80}$/;
   var GUEST_POPOVER_COORDINATE_MAX = 1e5;
   var GUEST_POPOVER_WIDTH_MIN = 160;
@@ -245,13 +245,25 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/contract.js
+  // node_modules/@aiworker/sdk/dist/navigation.js
+  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
+  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
+  var GUEST_WALKTHROUGH_BASE_MAX = 255;
+  var guestNavigationCalls = (request, nextId2, refuse) => ({
+    openCommit: (sha) => isGuestCommitSha(sha) ? request({ channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION, type: "open-commit", id: nextId2(), payload: { sha } }) : refuse("Commit id must be 7 to 64 hex characters."),
+    openWalkthrough: ({ base }) => {
+      const trimmed = base.trim();
+      if (!trimmed || trimmed.length > GUEST_WALKTHROUGH_BASE_MAX)
+        return refuse(`Base must contain 1 to ${GUEST_WALKTHROUGH_BASE_MAX} characters.`);
+      return request({ channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION, type: "open-walkthrough", id: nextId2(), payload: { base: trimmed } });
+    }
+  });
+
+  // node_modules/@aiworker/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
   var isPromptResult = (value) => Boolean(value && "sent" in value && !("sessionId" in value));
-  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
-  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
   var GUEST_TOAST_MAX = 500;
   var GUEST_CLIPBOARD_TEXT_MAX = 32e3;
   var GUEST_COMPOSE_TEXT_MAX = 16e3;
@@ -429,8 +441,8 @@
       return null;
     if (wire.ok === true) {
       const message = {
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "result",
         id: wire.id,
         ok: true
@@ -442,8 +454,8 @@
     }
     if (wire.ok === false && isNonEmptyString(wire.error)) {
       return {
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "result",
         id: wire.id,
         ok: false,
@@ -455,7 +467,7 @@
   };
   var readHostMessage = (data) => {
     const wire = asWireRecord(data);
-    if (!wire || wire.channel !== OPENCHAMBER_SDK_CHANNEL || wire.v !== OPENCHAMBER_SDK_API_VERSION)
+    if (!wire || wire.channel !== AIWORKER_SDK_CHANNEL || wire.v !== AIWORKER_SDK_API_VERSION)
       return null;
     if (wire.type === "result")
       return readResultMessage(wire);
@@ -464,7 +476,7 @@
     return wire;
   };
 
-  // node_modules/@openchamber/sdk/dist/host.js
+  // node_modules/@aiworker/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
   var HostRequestError = class extends Error {
@@ -541,7 +553,7 @@
     const listenForLateGenerate = () => {
       if (disposed || target.parent === target || lateGenerateListeners.size === 0 || lastReady?.features?.lateGenerateResults !== true)
         return;
-      post({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "generate-late-listen" });
+      post({ channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION, type: "generate-late-listen" });
     };
     const emit = (listeners, value) => {
       for (const listener of listeners) {
@@ -670,8 +682,8 @@
         const answer = (payload) => {
           if (!disposed)
             post({
-              channel: OPENCHAMBER_SDK_CHANNEL,
-              v: OPENCHAMBER_SDK_API_VERSION,
+              channel: AIWORKER_SDK_CHANNEL,
+              v: AIWORKER_SDK_API_VERSION,
               type: "action-result",
               id: message.id,
               payload
@@ -704,8 +716,8 @@
         const answer = (payload) => {
           if (!disposed)
             post({
-              channel: OPENCHAMBER_SDK_CHANNEL,
-              v: OPENCHAMBER_SDK_API_VERSION,
+              channel: AIWORKER_SDK_CHANNEL,
+              v: AIWORKER_SDK_API_VERSION,
               type: "file-snapshot-result",
               id: message.id,
               payload
@@ -733,8 +745,8 @@
       if (message.type === "resolve") {
         const answer = (payload) => {
           post({
-            channel: OPENCHAMBER_SDK_CHANNEL,
-            v: OPENCHAMBER_SDK_API_VERSION,
+            channel: AIWORKER_SDK_CHANNEL,
+            v: AIWORKER_SDK_API_VERSION,
             type: "resolve-result",
             id: message.id,
             payload
@@ -764,8 +776,8 @@
     };
     target.addEventListener("message", onMessage);
     post({
-      channel: OPENCHAMBER_SDK_CHANNEL,
-      v: OPENCHAMBER_SDK_API_VERSION,
+      channel: AIWORKER_SDK_CHANNEL,
+      v: AIWORKER_SDK_API_VERSION,
       type: "hello"
     });
     const send = (message, timeoutMs = requestTimeoutMs) => {
@@ -782,7 +794,7 @@
       });
     };
     const request = (message) => send(message).then(() => void 0);
-    const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
+    const envelope = { channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION };
     const notify = (message) => {
       if (!disposed && target.parent !== target)
         post(message);
@@ -796,7 +808,7 @@
       if (microphone)
         throw new HostRequestError("HOST_REJECTED", "The microphone is already open in this frame.");
       if (lastReady?.features?.microphone !== true) {
-        throw new HostRequestError("UNSUPPORTED", "This OpenChamber cannot share the microphone with extensions.");
+        throw new HostRequestError("UNSUPPORTED", "This AiWorker cannot share the microphone with extensions.");
       }
       const AudioContextCtor = globalThis.AudioContext;
       if (typeof AudioContextCtor !== "function")
@@ -1202,58 +1214,52 @@
           return Promise.reject(new HostRequestError("HOST_REJECTED", `Toast copy text must contain 1 to ${GUEST_CLIPBOARD_TEXT_MAX} characters.`));
         }
         return request({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "toast",
           id: nextId(ids),
           payload: { ...payload, message }
         });
       },
       openUrl: (url) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "open-url",
         id: nextId(ids),
         payload: { url }
       }),
-      openCommit: (sha) => isGuestCommitSha(sha) ? request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "open-commit",
-        id: nextId(ids),
-        payload: { sha }
-      }) : Promise.reject(new HostRequestError("HOST_REJECTED", "Commit id must be 7 to 64 hex characters.")),
+      ...guestNavigationCalls(request, () => nextId(ids), (message) => Promise.reject(new HostRequestError("HOST_REJECTED", message))),
       answerBlock: (text) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "block-answer",
         id: nextId(ids),
         payload: { text: text.trim().slice(0, GUEST_BLOCK_ANSWER_MAX) }
       }),
       openSurface: (surfaceId) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "open-surface",
         id: nextId(ids),
         payload: { surfaceId }
       }),
       writeClipboard: (text) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "clipboard-write",
         id: nextId(ids),
         payload: { text }
       }),
       compose: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "compose",
         id: nextId(ids),
         payload
       }),
       attach: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "attach",
         id: nextId(ids),
         payload: clampAttachRequest(payload)
@@ -1273,8 +1279,8 @@
           }
         }
         const result = await send({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "start-session",
           id: nextId(ids),
           payload: clampStartSessionRequest(payload)
@@ -1285,8 +1291,8 @@
         return result;
       },
       prompt: (payload) => send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "prompt",
         id: nextId(ids),
         payload: clampPromptRequest(payload)
@@ -1297,33 +1303,33 @@
         return result;
       }),
       sessionLink: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "session-link",
         id: nextId(ids),
         payload: clampAttachRequest(payload)
       }),
       close: () => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "close",
         id: nextId(ids)
       }),
       oauthStart: () => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "oauth-start",
         id: nextId(ids)
       }),
       oauthDisconnect: () => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "oauth-disconnect",
         id: nextId(ids)
       }),
       request: (payload) => (isGuestRequestPath(payload.path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "request",
         id: nextId(ids),
         payload
@@ -1334,8 +1340,8 @@
         return result;
       }),
       serviceRequest: (payload) => (isGuestRequestPath(payload.path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "service-request",
         id: nextId(ids),
         payload
@@ -1346,8 +1352,8 @@
         return result;
       }),
       serviceStatus: () => send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "service-status",
         id: nextId(ids)
       }).then((result) => {
@@ -1357,8 +1363,8 @@
         return result;
       }),
       readFile: (path) => (isGuestFilePath(path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "file-read",
         id: nextId(ids),
         payload: { path }
@@ -1376,8 +1382,8 @@
           return Promise.reject(new HostRequestError("FILE_TOO_LARGE", `Content is over ${GUEST_FILE_CONTENT_MAX} characters.`));
         }
         return send({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "file-write",
           id: nextId(ids),
           payload: { path, content }
@@ -1389,8 +1395,8 @@
         });
       },
       listDir: (path) => (isGuestFilePath(path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "file-list",
         id: nextId(ids),
         payload: { path }
@@ -1401,8 +1407,8 @@
         return result;
       }),
       stat: (path) => (isGuestFilePath(path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "file-stat",
         id: nextId(ids),
         payload: { path }
@@ -1431,8 +1437,8 @@
         if (maxOutputTokens !== void 0)
           payload.maxOutputTokens = maxOutputTokens;
         return send({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "generate",
           id: nextId(ids),
           payload
@@ -1454,15 +1460,15 @@
       },
       openMicrophone,
       setBadge: (count2) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "badge",
         id: nextId(ids),
         payload: { count: clampBadgeCount(count2) }
       }),
       setHeight: (height2) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "resize",
         id: nextId(ids),
         payload: { height: clampFrameHeight(height2) }
@@ -1546,7 +1552,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/service-providers.js
+  // node_modules/@aiworker/sdk/dist/service-providers.js
   var BROWSER_CONTROL_ACTIONS = [
     "browser.open",
     "browser.snapshot",
@@ -1568,11 +1574,11 @@
   var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
   var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/service-surface.js
+  // node_modules/@aiworker/sdk/dist/service-surface.js
   var SURFACE_CONTROLLERS = ["none", "agent", "user"];
   var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
-  // node_modules/@openchamber/sdk/dist/ui/theme.js
+  // node_modules/@aiworker/sdk/dist/ui/theme.js
   var TOKEN_VARS = [
     ["--oc-bg", "background"],
     ["--oc-elevated", "elevated"],
@@ -1662,7 +1668,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/style.js
+  // node_modules/@aiworker/sdk/dist/ui/style.js
   var OC_ALIAS = {
     "surface-background": "bg",
     "surface-elevated": "elevated",
@@ -1973,7 +1979,7 @@ ${GUEST_SCROLLBAR_CSS}
 ${UI_SIZE_CSS}
 ${GUEST_UI_LOOK_CSS}`;
 
-  // node_modules/@openchamber/sdk/dist/ui/dom.js
+  // node_modules/@aiworker/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
   var ensureStyle = (css) => {
     const existing = document.getElementById(STYLE_ID);
@@ -2015,7 +2021,7 @@ ${GUEST_UI_LOOK_CSS}`;
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/button.js
+  // node_modules/@aiworker/sdk/dist/ui/button.js
   var ring = () => {
     const spinner = document.createElement("span");
     spinner.className = "oc-sdk-spinner-ring";
@@ -2063,7 +2069,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/icons.js
+  // node_modules/@aiworker/sdk/dist/ui/icons.js
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ICON_PATH = {
     search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
@@ -2089,12 +2095,12 @@ ${GUEST_UI_LOOK_CSS}`;
     return node;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/badge.js
+  // node_modules/@aiworker/sdk/dist/ui/badge.js
   var applyTone = (node, tone2) => {
     setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/progress.js
+  // node_modules/@aiworker/sdk/dist/ui/progress.js
   var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
   var mountProgress = (root2, initial) => {
     ensureStyle(UI_CSS);
@@ -2142,6 +2148,205 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     };
   };
+
+  // src/panel/i18n.ts
+  var en = {
+    // Shared controls and status words
+    retry: "Retry",
+    cancel: "Cancel",
+    refresh: "Refresh",
+    delete: "Delete",
+    create: "Create",
+    close: "Close",
+    explore: "Explore",
+    verify: "Verify",
+    copy: "Copy",
+    loading: "Loading\u2026",
+    backToChanges: "Back to changes",
+    copyChangeName: "Copy change name",
+    deleteChange: "Delete change",
+    recordedObjective: "Recorded objective",
+    planningArtefacts: "Planning artefacts",
+    taskCompletion: "Task completion",
+    complete: "Complete",
+    pending: "Pending",
+    openSpecQuickstart: "OpenSpec quickstart",
+    panelTitle: "OpenSpec",
+    newChangeButton: "New change",
+    archiveAllButton: "Archive all",
+    refreshLabel: "Refresh",
+    settingsLabel: "Settings",
+    collapseAll: "Collapse all",
+    expandAll: "Expand all",
+    filterLabel: "Filter",
+    boardTallyText: (changes, done, total) => `${changes} changes \xB7 ${done} of ${total} tasks complete`,
+    noProjectSelected: "No project selected",
+    invalidServiceData: "The local OpenSpec service returned invalid data.",
+    creationUnknownCheck: "Creation outcome is unknown; check the original project before retrying.",
+    deletionUnknownCheck: "Deletion outcome is unknown; check the original project before retrying.",
+    contextChanged: "OpenSpec context changed.",
+    sessionReadLimit: "Session read limit reached. Refresh to clear retained reads.",
+    readFailed: "OpenSpec read failed.",
+    serviceNoOpenspecRoot: "This directory does not resolve to an OpenSpec project.",
+    serviceCliUnavailable: "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+    serviceCliTimeout: "The OpenSpec CLI request timed out.",
+    serviceRootChanged: "OpenSpec root changed.",
+    servicePlanningChanged: "OpenSpec planning target changed.",
+    changeNoLongerListed: "Change is no longer listed.",
+    documentTaskFallback: "Document task",
+    documentImageFallback: "Image",
+    // Stages and workflow actions
+    stagePlanning: "Planning",
+    stageReady: "Ready",
+    stageInProgress: "In progress",
+    stageComplete: "Complete",
+    stageArchived: "Archived",
+    actionPropose: "Propose",
+    actionApply: "Apply",
+    actionContinue: "Continue",
+    actionArchive: "Archive",
+    workflowFf: "Fast-forward",
+    workflowUpdate: "Update",
+    moreLabel: "More",
+    newChat: "New chat",
+    newWorktree: "New worktree",
+    addToChatHint: (label, worktree) => `Add ${label} to the current chat. Use the arrow to run it in a new chat${worktree ? " or worktree" : ""}.`,
+    placeCurrent: "current chat",
+    placeChat: "new chat",
+    placeWorktree: "new worktree",
+    inPlaceLabel: (label, place) => `${label} in ${place}`,
+    // Board
+    newChange: "new change",
+    archiveAll: "archive all",
+    searchChanges: "Search changes",
+    boardTally: (changes, done, total) => `${changes} changes \xB7 ${done} of ${total} tasks complete`,
+    selectProjectNotice: "Select an AiWorker project or worktree to view its OpenSpec changes.",
+    changesUnreadable: (ids) => `${ids} could not be read. Refresh to try again.`,
+    noMatchingChanges: "No matching changes",
+    noChangesHere: "No changes here",
+    artefactsLabel: (done, total, noTasks) => `${done} of ${total} artefacts${noTasks ? " \xB7 No tasks yet" : ""}`,
+    tasksComplete: (done, total) => `${done} of ${total} tasks complete`,
+    changeUnavailableCard: (id) => `${id} is no longer available.`,
+    changeStaleCard: (id) => `${id} is stale; latest summary unavailable.`,
+    // Detail
+    goalUnavailable: "Goal unavailable",
+    changeUnavailableDetail: "This change is no longer available. Refresh or return to the board.",
+    artefactProposal: "Proposal",
+    artefactSpecs: "Specs",
+    artefactDesign: "Design",
+    artefactTasks: "Tasks",
+    readinessWritten: "Written",
+    readinessReady: "Ready to write",
+    readinessBlocked: "Blocked",
+    readinessSkipped: "Skipped",
+    readinessReadyMessage: "Ready to write this artefact. Continue planning in chat.",
+    readinessBlockedMessage: (ids) => `Blocked until ${ids} is written or skipped.`,
+    readinessBlockedNoDetails: "Blocked by planning prerequisites; their details are not available.",
+    readinessSkippedMessage: "This artefact was skipped.",
+    noDocumentsForArtefact: "This artefact has no available documents yet.",
+    noPlanningDocuments: "This change has no available planning documents.",
+    documentReadFailed: " \xB7 Read failed",
+    loadingDocument: "Loading document\u2026",
+    // Tasks view
+    retryTasks: "Retry tasks",
+    loadingTasks: "Loading tasks\u2026",
+    noTasksTracked: "No tasks tracked yet.",
+    // Document view
+    retryDocument: "Retry document",
+    documentRenderingFailed: "Document rendering failed. Original source is shown.",
+    // Primary workflow action
+    prepareInCurrentChat: "Prepare in current chat",
+    runInNewWorktree: "Run in new worktree",
+    // Create dialog
+    newChangeTitle: "New change",
+    changeNameLabel: "Change name",
+    goalLabel: "Goal",
+    goalPlaceholder: "What should this change make possible?",
+    retryRead: "Retry read",
+    inspectChange: "Inspect change",
+    dismissAttempt: "Dismiss attempt",
+    creationUnknownRetry: "Creation outcome is unknown. Retry the read before creating again.",
+    returnToOriginal: (directory, root2) => ` Return to ${directory} (OpenSpec root ${root2}) to inspect or submit in the original project.`,
+    checkingMatchingChange: "Checking the original project for a matching change\u2026",
+    existingChangeFound: "Creation outcome is unknown. An existing change with this name was found for inspection.",
+    noMatchingChangeFound: "Creation outcome is unknown. The original project was refreshed; no matching change was found.",
+    creationUnknownWithError: (error) => `Creation outcome is unknown. ${error} Retry the read before creating again.`,
+    invalidChangeName: "Use lowercase letters or digits separated by single hyphens.",
+    goalRequired: "Goal is required.",
+    changeCreated: "Change created.",
+    originalProjectUnreadable: "The original project could not be read.",
+    // Delete dialog
+    deleteTitle: (name) => `Delete ${name}?`,
+    deleteDescription: (name) => `Permanently remove the planning folder for ${name}? This does not undo implementation or delete main specifications.`,
+    checkingOriginal: "Checking the original project for this change\u2026",
+    removalNotConfirmed: "Removal was not confirmed. The change is still listed. Close and confirm again before another attempt.",
+    deletionUnresolved: "Deletion outcome is unresolved. Retry the read of the original project before another attempt.",
+    // Archive dialog
+    archiveAllTitle: "Archive all completed changes?",
+    archiveAllDescription: "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use Refresh to see updates.",
+    startArchiving: "Start archiving",
+    // Controller notices and toasts
+    planningTargetChanged: "Planning target changed. Refresh to establish the new scope.",
+    changeNotAvailableInspect: "The observed change is no longer available for inspection.",
+    changeCouldNotRead: "Change could not be read.",
+    boardCouldNotLoad: "The board could not be loaded.",
+    promptPrepared: "Workflow prompt prepared in the open composer.",
+    promptFailed: "The workflow prompt could not be prepared.",
+    cannotOpenQuickstart: "Cannot open quickstart",
+    changeNameCopied: "Change name copied",
+    couldNotCopyName: "Could not copy change name",
+    cannotOpenLink: "Cannot open document link",
+    changeNotApplicable: "This change is no longer applicable. Refresh before starting Apply.",
+    applySessionTitle: (id) => `Apply ${id}`,
+    worktreeRetained: (name, directory) => ` Worktree ${name} at ${directory} is retained.`,
+    applyNotConfirmed: (session, sent, resource) => `Session ${session} exists, but Apply submission was not confirmed (${sent}).${resource} Inspect it before another attempt.`,
+    applyCreationFailed: (failure, resource) => `Apply creation failed (${failure}).${resource} Inspect worktrees and sessions before another attempt.`,
+    applyUnexpectedWorktree: (session, resource) => `Session ${session} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`,
+    applySubmitted: (session, unlinked) => `Apply submitted in session ${session}.${unlinked ? " Its workflow reference could not be saved." : ""}`,
+    applySessionNotOpened: (session) => `Apply session ${session} exists, but it could not be opened. Inspect that session; submission will not be repeated.`,
+    applyUncertain: (error) => `Apply launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${error}`,
+    worktreeInspectionFailed: "Worktree inspection failed. No creation was requested.",
+    workspaceInspectionFailed: "Host workspace inspection failed. Inspect worktrees and sessions before trying again.",
+    workspaceInspectionTimedOut: "Host workspace inspection timed out. No creation was requested.",
+    workspaceInspectionError: "Host workspace inspection failed.",
+    cannotIdentifyProject: "Cannot identify the originating registered project. No worktree was requested.",
+    sessionInspectionIncomplete: "Session inspection is incomplete. Inspect the project before trying again.",
+    worktreeCollision: (name, detail) => `Worktree or session for ${name} already exists${detail}. Inspect it instead of creating another worktree.`,
+    archiveSessionTitle: "Archive completed OpenSpec changes",
+    archiveSubmitted: (session, linked) => linked ? `Archive prompt submitted in session ${session}. Use refresh to see updates.` : `Archive prompt submitted in session ${session}, but its workflow reference could not be saved.`,
+    archiveNoModel: "No model was available.",
+    archiveSubmission: (sent) => `Submission ${sent}.`,
+    archiveNotSubmitted: (session, reason, linked) => `Session ${session} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${linked ? "" : " Its workflow reference was not saved."}`,
+    archiveSessionFailed: "The archive session could not be created. Inspect sessions before starting again.",
+    archiveLaunchFailed: (error) => `Archive launch failed: ${error}`,
+    archiveUncertain: "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically.",
+    // Workflow prompts composed into chat
+    promptTarget: (id) => `OpenSpec change "${id}"`,
+    promptGoal: (goal) => `
+Goal: ${goal}`,
+    promptExplore: (target, goal) => `Use your skill tool to load and invoke the openspec-explore skill for ${target}.${goal}
+
+Investigate the goal, relevant code, options and trade-offs for ${target}. Discuss findings without file changes or implementation. If no goal is recorded, inspect existing context and ask the user to clarify it if necessary; do not invent a goal.`,
+    promptPropose: (target, goal) => `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}
+
+Inspect ${target}'s status and current metadata. Preserve existing decisions and any recorded goal; only if current metadata has no goal, establish and record a concise goal from existing change context. Ask the user for clarification if the goal is unclear. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`,
+    promptApply: (target, goal, progress) => `Use your skill tool to load and invoke the openspec-apply-change skill for ${target}.${goal}${progress}
+
+Complete all remaining tasks in ${target}, then verify the implementation against its change artefacts. Resolve any issues found and verify again until all tasks are complete and verification passes. If blocked, report the blocker rather than marking unfinished work complete.`,
+    promptApplyProgress: (done, total) => `
+${done} of ${total} tasks complete. Pick up where implementation left off and complete the remaining tasks.`,
+    promptVerify: (target) => `Use your skill tool to load and invoke the openspec-verify-change skill for ${target}.`,
+    promptArchive: (target) => `Use your skill tool to load and invoke the openspec-archive-change skill for ${target}.`,
+    // Bulk archive prompt
+    archiveAllPrompt: `Archive all completed OpenSpec changes in this session's project/worktree.
+
+Run openspec list --json for a fresh active-change listing and resolve its OpenSpec planning context, honouring declared stores and the selected CLI root. Inspect each change with openspec status --change "<name>" --json and current CLI-reported task counts. Only changes with every applicable planning artefact done or explicitly skipped, a positive task total, and all tasks complete qualify. Skip unfinished, zero-task, unavailable or unreadable changes. Never use an incomplete-work warning override or infer successful verification from a Complete card or task counts.
+
+Use your skill tool to load and invoke the openspec-archive-change skill for each qualifying named change sequentially. Recheck completion before each archive and assess spec sync against the current main specs after any preceding archive. Preserve the skill's prerequisites, sync assessment, user choices and blockers; ask its required questions rather than treating this bulk request as permission to bypass them. Do not implement unfinished work or automatically resolve blockers.
+
+Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`
+  };
+  var strings = en;
 
   // src/model.ts
   function isChangeName(value) {
@@ -2484,10 +2689,7 @@ ${GUEST_UI_LOOK_CSS}`;
     openspec;
   };
   function invalid() {
-    return new ServiceRequestError(
-      "BAD_SERVICE_DATA",
-      "The local OpenSpec service returned invalid data."
-    );
+    return new ServiceRequestError("BAD_SERVICE_DATA", strings.invalidServiceData);
   }
   function createClient(host2) {
     async function request(path, body) {
@@ -2548,9 +2750,9 @@ ${GUEST_UI_LOOK_CSS}`;
     };
     const checkScope = (scope, value) => {
       if (value.root !== scope.root)
-        throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+        throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
       if (value.planning !== scope.planning)
-        throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+        throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
     };
     const boardScope = (scope) => ({
       ...scoped(scope),
@@ -2646,9 +2848,9 @@ ${GUEST_UI_LOOK_CSS}`;
         });
         const listing = decode(value, decodeListing);
         if (listing.directory !== directory || expectedRoot && listing.root !== expectedRoot)
-          throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+          throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
         if (expectedPlanning && listing.planning !== expectedPlanning)
-          throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+          throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
         return listing;
       },
       summaries: async (scope, entries) => {
@@ -2661,16 +2863,16 @@ ${GUEST_UI_LOOK_CSS}`;
           decodeSummaries
         );
         if (value.root !== scope.root)
-          throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+          throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
         if (value.planning !== scope.planning)
-          throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+          throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
         const byId = new Map(value.changes.map((item) => [item.id, item]));
         return entries.map((entry) => {
           const item = byId.get(entry.id);
           if (!item)
             return {
               id: entry.id,
-              error: new ServiceRequestError("CHANGE_UNAVAILABLE", "Change is no longer listed.")
+              error: new ServiceRequestError("CHANGE_UNAVAILABLE", strings.changeNoLongerListed)
             };
           if ("error" in item)
             return {
@@ -2728,11 +2930,7 @@ ${GUEST_UI_LOOK_CSS}`;
         } catch (caught) {
           if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
             throw caught;
-          throw new ServiceRequestError(
-            "CREATE_UNKNOWN",
-            "Creation outcome is unknown; check the original project before retrying.",
-            "unknown"
-          );
+          throw new ServiceRequestError("CREATE_UNKNOWN", strings.creationUnknownCheck, "unknown");
         }
         if (value.root !== scope.root || value.change !== name)
           throw new ServiceRequestError(
@@ -2775,10 +2973,7 @@ ${GUEST_UI_LOOK_CSS}`;
   async function ready(read, subscribe) {
     const initial = await read();
     if (initial.state === "ready") return initial;
-    if (initial.state === "error")
-      throw new Error(
-        "Host workspace inspection failed. Inspect worktrees and sessions before trying again."
-      );
+    if (initial.state === "error") throw new Error(strings.workspaceInspectionFailed);
     let off;
     let settled = false;
     let timer;
@@ -2786,13 +2981,13 @@ ${GUEST_UI_LOOK_CSS}`;
       return await new Promise((resolve, reject) => {
         timer = setTimeout(() => {
           settled = true;
-          reject(new Error("Host workspace inspection timed out. No creation was requested."));
+          reject(new Error(strings.workspaceInspectionTimedOut));
         }, 2e4);
         void subscribe((value) => {
           if (value.state === "loading") return;
           settled = true;
           if (value.state === "ready") resolve(value);
-          else reject(new Error("Host workspace inspection failed."));
+          else reject(new Error(strings.workspaceInspectionError));
         }).then((unsubscribe) => {
           off = unsubscribe;
           if (settled) off();
@@ -2824,10 +3019,7 @@ ${GUEST_UI_LOOK_CSS}`;
         ...mappings.filter(({ trees }) => trees.worktrees.some((tree) => tree.directory === directory)).map(({ project }) => project)
       );
     }
-    if (owners.length !== 1)
-      throw new Error(
-        "Cannot identify the originating registered project. No worktree was requested."
-      );
+    if (owners.length !== 1) throw new Error(strings.cannotIdentifyProject);
     return owners[0];
   }
 
@@ -3015,20 +3207,23 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // package.json
-  var openchamber = {
+  var aiworker = {
     apiVersion: 1,
     engines: {
-      openchamber: ">=2.7.3"
+      aiworker: ">=2.8.0"
     },
     contributes: {
       panel: {
         id: "openspec-board",
-        name: "OpenSpec",
+        name: "\u89C4\u683C\u53D8\u66F4\u770B\u677F",
         icon: "assets/openspec-logo.svg",
         entry: "panel/index.html",
         mobile: true
       },
-      page: true,
+      page: {
+        entry: "panel/index.html",
+        title: "\u89C4\u683C\u53D8\u66F4\u770B\u677F"
+      },
       capabilities: [
         "prompt",
         "sessions",
@@ -3047,7 +3242,7 @@ ${GUEST_UI_LOOK_CSS}`;
   };
 
   // src/panel/panel-id.ts
-  var PANEL_ID = openchamber.contributes.panel.id;
+  var PANEL_ID = aiworker.contributes.panel.id;
 
   // src/panel/status-controller.ts
   function mountStatusController(host2, root2) {

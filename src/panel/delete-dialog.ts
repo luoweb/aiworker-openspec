@@ -1,4 +1,5 @@
-import { mountButton } from "@openchamber/sdk/ui";
+import { strings } from "./i18n.js";
+import { mountButton } from "@aiworker/sdk/ui";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { addButtonIcon } from "./button-icon.js";
 import type { Notify } from "./presentation.js";
@@ -61,7 +62,7 @@ export function mountDeleteDialog(
     },
   });
   const retry = mountButton(retryRoot, {
-    label: "Retry read",
+    label: strings.retryRead,
     variant: "secondary",
     size: "sm",
     onClick: () => {
@@ -90,9 +91,14 @@ export function mountDeleteDialog(
     deleteRoot.hidden = mode !== "confirming" && mode !== "deleting";
     cancel.update({
       disabled: mode === "deleting" || mode === "reconciling" || mode === "unresolved",
-      label: mode === "present" ? "Close" : "Cancel",
+      label: mode === "present" ? strings.close : strings.cancel,
     });
-    confirm.update({ disabled: mode !== "confirming", loading: mode === "deleting" });
+    retry.update({ label: strings.retryRead });
+    confirm.update({
+      label: strings.delete,
+      disabled: mode !== "confirming",
+      loading: mode === "deleting",
+    });
   }
   dialog.addEventListener("cancel", (event) => {
     if (mode === "deleting" || mode === "reconciling" || mode === "unresolved")
@@ -124,16 +130,14 @@ export function mountDeleteDialog(
         callbacks.removed(attempt);
       } else {
         mode = "present";
-        message =
-          "Removal was not confirmed. The change is still listed. Close and confirm again before another attempt.";
+        message = strings.removalNotConfirmed;
         display();
       }
     } catch {
       if (disposed || !matches(attempt) || target !== attempt) return;
       unresolved.add(key(attempt));
       mode = "unresolved";
-      message =
-        "Deletion outcome is unresolved. Retry the read of the original project before another attempt.";
+      message = strings.deletionUnresolved;
       display();
     }
   }
@@ -171,10 +175,7 @@ export function mountDeleteDialog(
       mode = unresolved.has(key(attempt)) ? "unresolved" : "confirming";
       heading.textContent = `Delete ${attempt.name}?`;
       description.textContent = `Permanently remove the planning folder for ${attempt.name}? This does not undo implementation or delete main specifications.`;
-      message =
-        mode === "unresolved"
-          ? "Deletion outcome is unresolved. Retry the read of the original project before another attempt."
-          : "";
+      message = mode === "unresolved" ? strings.deletionUnresolved : "";
       display();
       dialog.showModal();
       cancelRoot.querySelector("button")?.focus();

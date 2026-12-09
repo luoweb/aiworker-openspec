@@ -1,3 +1,4 @@
+import { strings } from "./i18n.js";
 import { renderDocument } from "./document-renderer.js";
 import type { Notify } from "./presentation.js";
 
@@ -52,7 +53,7 @@ export function mountDocumentView(
           const pre = document.createElement("pre");
           pre.textContent = next.text;
           content.replaceChildren(pre);
-          callbacks.notify?.("error", "Document rendering failed. Original source is shown.");
+          callbacks.notify?.("error", strings.documentRenderingFailed);
         }
         displayed = next.text;
         format = next.format ?? "text";

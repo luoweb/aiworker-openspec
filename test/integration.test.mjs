@@ -150,7 +150,7 @@ for (const shared of [false, true])
        const storage = new Map();
        const guests = new Set();
        window.__serviceEvent = (topic, data) => {
-         for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1, type: "service-event", payload: { topic, data } }, "*");
+         for (const guest of guests) guest.postMessage({ channel: "aiworker.sdk", v: 1, type: "service-event", payload: { topic, data } }, "*");
        };
        const workspace = query => query.kind === "projects"
          ? { kind: "projects", state: "ready", projects: [{ id: "integration-project", name: "Integration", directory: ready.directory }] }
@@ -161,12 +161,12 @@ for (const shared of [false, true])
                   parentId: null, createdAt: 1, updatedAt: 1, archivedAt: null, worktree: null, activity: "idle", outcome: null, items: window.__items ?? [] }] };
        addEventListener("message", async (event) => {
         const message = event.data;
-        if (!message || message.channel !== "openchamber.sdk" || message.v !== 1) return;
-         const reply = (payload) => event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: true, payload }, "*");
+        if (!message || message.channel !== "aiworker.sdk" || message.v !== 1) return;
+         const reply = (payload) => event.source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id, ok: true, payload }, "*");
          if (message.type === "hello") {
            guests.add(event.source);
            const frame = [...document.querySelectorAll("iframe")].find(frame => frame.contentWindow === event.source);
-           event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload: {
+           event.source.postMessage({ channel: "aiworker.sdk", v: 1, type: "ready", payload: {
              ...ready, surface: frame?.title === "OpenSpec integration status" ? "status" : "panel"
            } }, "*"); return;
          }
@@ -183,7 +183,7 @@ for (const shared of [false, true])
          if (message.type === "workspace-read") { reply(workspace(message.payload)); return; }
          if (message.type === "workspace-subscribe") {
            reply();
-           event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "workspace", payload: {
+           event.source.postMessage({ channel: "aiworker.sdk", v: 1, type: "workspace", payload: {
              subscriptionId: message.payload.subscriptionId, snapshot: workspace(message.payload.query)
            } }, "*");
            return;
@@ -204,7 +204,7 @@ for (const shared of [false, true])
              const body = await response.text();
              window.__completed.push(message.payload.path);
              reply({ status: response.status, body });
-          } catch (error) { event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: false, error: { code: "NETWORK", message: String(error) } }, "*"); }
+          } catch (error) { event.source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id, ok: false, error: { code: "NETWORK", message: String(error) } }, "*"); }
           return;
         }
        if (message.type === "compose") { (window.__compositions ||= []).push(message.payload); window.__compose = message.payload; reply(); return; }

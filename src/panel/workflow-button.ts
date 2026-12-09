@@ -1,4 +1,4 @@
-import { mountButton, mountMenu, type ButtonVariant, type MenuItem } from "@openchamber/sdk/ui";
+import { mountButton, mountMenu, type ButtonVariant, type MenuItem } from "@aiworker/sdk/ui";
 import { tooltip } from "./tooltips.js";
 
 type Props = {

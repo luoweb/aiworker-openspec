@@ -1,4 +1,4 @@
-import type { GuestHostSurface, HostDevice } from "@openchamber/sdk";
+import type { GuestHostSurface, HostDevice } from "@aiworker/sdk";
 
 export interface FrameSize {
   readonly width: number;

@@ -1,6 +1,7 @@
-import { mountButton, mountProgress, mountSearchField } from "@openchamber/sdk/ui";
+import { strings } from "./i18n.js";
+import { mountButton, mountProgress, mountSearchField } from "@aiworker/sdk/ui";
 import type { DerivedChange } from "../model.js";
-import { stages, type Workflow } from "./workflow.js";
+import { stageLabel, stages, type Workflow } from "./workflow.js";
 import { mountPrimaryAction } from "./primary-action.js";
 import { mountHelpButton } from "./help-button.js";
 import { addButtonIcon } from "./button-icon.js";
@@ -75,7 +76,7 @@ export function mountBoardView(
   headingActions.className = "heading-actions";
   const newChangeRoot = document.createElement("span");
   const newChange = mountButton(newChangeRoot, {
-    label: "New change",
+    label: strings.newChangeButton,
     variant: "default",
     size: "sm",
     disabled: true,
@@ -84,15 +85,15 @@ export function mountBoardView(
   addButtonIcon(newChangeRoot, "create");
   const archiveRoot = document.createElement("span");
   const archive = mountButton(archiveRoot, {
-    label: "Archive all",
+    label: strings.archiveAllButton,
     variant: "secondary",
     size: "sm",
     disabled: true,
     onClick: callbacks.archive,
   });
   addButtonIcon(archiveRoot, "archive");
-  archiveRoot.querySelector("button")!.setAttribute("aria-label", "Archive all");
-  tooltip(archiveRoot.querySelector("button")!, "Archive all");
+  archiveRoot.querySelector("button")!.setAttribute("aria-label", strings.archiveAllButton);
+  tooltip(archiveRoot.querySelector("button")!, strings.archiveAllButton);
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
   const tally = document.createElement("span");
@@ -108,8 +109,8 @@ export function mountBoardView(
     onClick: callbacks.retry,
   });
   addButtonIcon(refreshRoot, "refresh");
-  refreshRoot.querySelector("button")!.setAttribute("aria-label", "Refresh");
-  tooltip(refreshRoot.querySelector("button")!, "Refresh");
+  refreshRoot.querySelector("button")!.setAttribute("aria-label", strings.refreshLabel);
+  tooltip(refreshRoot.querySelector("button")!, strings.refreshLabel);
   const helpRoot = document.createElement("span");
   const help = mountHelpButton(helpRoot, callbacks.help);
   const settingsRoot = document.createElement("span");
@@ -120,12 +121,12 @@ export function mountBoardView(
     onClick: () => callbacks.settings?.(),
   });
   addButtonIcon(settingsRoot, "settings");
-  settingsRoot.querySelector("button")!.setAttribute("aria-label", "Settings");
-  tooltip(settingsRoot.querySelector("button")!, "Settings");
+  settingsRoot.querySelector("button")!.setAttribute("aria-label", strings.settingsLabel);
+  tooltip(settingsRoot.querySelector("button")!, strings.settingsLabel);
   const controls = [
-    "Collapse all",
-    "Expand all",
-    ...(releaseFeatures.boardFiltering ? ["Filter"] : []),
+    strings.collapseAll,
+    strings.expandAll,
+    ...(releaseFeatures.boardFiltering ? [strings.filterLabel] : []),
   ].map((label, index) => {
     const target = document.createElement("span");
     const handle = mountButton(target, {
@@ -140,7 +141,7 @@ export function mountBoardView(
     target.querySelector("button")!.setAttribute("aria-label", label);
     tooltip(
       target.querySelector("button")!,
-      label === "Filter" ? "Filter (coming in a later change)" : label,
+      label === strings.filterLabel ? strings.filterLabel + " (coming in a later change)" : label,
     );
     headingActions.append(target);
     return handle;
@@ -153,8 +154,8 @@ export function mountBoardView(
   let searchValue = "";
   const search = mountSearchField(searchRoot, {
     value: "",
-    placeholder: "Search changes",
-    label: "Search changes",
+    placeholder: strings.searchChanges,
+    label: strings.searchChanges,
     onChange: (value) => {
       searchValue = value;
       callbacks.search(value);
@@ -168,11 +169,10 @@ export function mountBoardView(
   header.append(notices, heading, toolbar);
   const contextNotice = document.createElement("p");
   contextNotice.className = "notice";
-  contextNotice.textContent =
-    "Select an OpenChamber project or worktree to view its OpenSpec changes.";
+  contextNotice.textContent = strings.selectProjectNotice;
   const board = document.createElement("section");
   board.className = "board";
-  const sections = [...stages, { id: "archived", label: "Archived", action: "" }].map((stage) => {
+  const sections = [...stages, { id: "archived", action: "" } as const].map((stage) => {
     const section = document.createElement("section");
     section.className = "stage";
     const label = document.createElement("h2");
@@ -229,7 +229,7 @@ export function mountBoardView(
       const progressLabel = document.createElement("p");
       progressLabel.className = "progress-label oc-sdk-progress-label";
       const progressRoot = document.createElement("div");
-      const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
+      const progress = mountProgress(progressRoot, { value: 0, label: strings.taskCompletion });
       const actionRoot = document.createElement("span");
       actionRoot.className = "card-actions";
       const action = mountPrimaryAction(actionRoot);
@@ -320,18 +320,35 @@ export function mountBoardView(
     },
     update(state: BoardState) {
       projectName.textContent =
-        state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
+        state.directory?.split("/").filter(Boolean).at(-1) ?? strings.noProjectSelected;
       projectRoot.hidden = !state.canCreate;
       currentAvailable = state.available ?? null;
-      newChange.update({ disabled: !state.canCreate });
-      archive.update({ disabled: !state.canArchive, loading: state.archivePending });
+      newChange.update({ label: strings.newChangeButton, disabled: !state.canCreate });
+      archive.update({
+        label: strings.archiveAllButton,
+        disabled: !state.canArchive,
+        loading: state.archivePending,
+      });
       if (searchValue !== state.search) {
         searchValue = state.search;
-        search.update({ value: searchValue });
+        search.update({
+          label: strings.searchChanges,
+          placeholder: strings.searchChanges,
+          value: searchValue,
+        });
       }
-      tally.textContent = `${state.listedCount} changes · ${state.completedTasks} of ${state.totalTasks} tasks complete`;
-      refresh.update({ disabled: !state.directory, loading: state.loading });
+      tally.textContent = strings.boardTally(
+        state.listedCount,
+        state.completedTasks,
+        state.totalTasks,
+      );
+      refresh.update({
+        label: strings.refreshLabel,
+        disabled: !state.directory,
+        loading: state.loading,
+      });
       refreshTime.update(state.refreshedAt);
+      help.update();
       contextNotice.hidden = !!state.directory;
       setupNotice.update(
         state.canSetup
@@ -377,7 +394,9 @@ export function mountBoardView(
                 .includes(query),
           )
           .sort((a, b) => (a.change.id < b.change.id ? -1 : a.change.id > b.change.id ? 1 : 0));
-        disclosureHandle.update({ label: `${stage.label} ${matching.length}` });
+        disclosureHandle.update({
+          label: `${stage.id === "archived" ? strings.stageArchived : stageLabel(stage.id)} ${matching.length}`,
+        });
         const collapsed = query
           ? matching.length === 0
           : (state.collapsed?.[stage.id] ?? stage.id === "archived");
@@ -396,10 +415,10 @@ export function mountBoardView(
         }
         empty.textContent =
           state.loading && !state.settled && state.pendingSummaries
-            ? "Loading…"
+            ? strings.loading
             : query
-              ? "No matching changes"
-              : "No changes here";
+              ? strings.noMatchingChanges
+              : strings.noChangesHere;
         const archiveError = stage.id === "archived" ? state.archiveError : null;
         if (!matching.length && !archiveError) {
           if (empty.parentElement !== grid) grid.append(empty);

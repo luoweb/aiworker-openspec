@@ -19,7 +19,7 @@ import test, { after } from "node:test";
 import fsPromises from "node:fs/promises";
 import childProcess from "node:child_process";
 import { parse as parseYaml } from "yaml";
-import { parseManifestJson } from "@openchamber/sdk/schemas";
+import { parseManifestJson } from "@aiworker/sdk/schemas";
 import {
   createOpenSpecService,
   runOpenSpec,
@@ -4565,11 +4565,11 @@ test("manifest declares the host-managed OpenSpec service", async () => {
   const manifest = await readFile(new URL("../package.json", import.meta.url), "utf8");
   assert.equal(parseManifestJson(manifest).ok, true);
   const source = JSON.parse(manifest);
-  assert.equal(source.dependencies["@openchamber/sdk"], "2.7.3");
-  assert.equal(source.openchamber.engines.openchamber, ">=2.7.3");
+  assert.equal(source.dependencies["@aiworker/sdk"], "2.8.1");
+  assert.equal(source.aiworker.engines.aiworker, ">=2.8.0");
   const parsed = parseManifestJson(manifest);
   assert.equal(parsed.ok, true);
-  for (const contributes of [source.openchamber.contributes, parsed.manifest.contributes]) {
+  for (const contributes of [source.aiworker.contributes, parsed.manifest.contributes]) {
     if (releaseFeatures.workStatus) {
       assert.deepEqual(contributes.statusSection, {
         entry: "panel/status.html",
@@ -4585,8 +4585,8 @@ test("manifest declares the host-managed OpenSpec service", async () => {
       );
     }
   }
-  assert.equal(source.openchamber.contributes.panel.mobile, true);
-  assert.deepEqual(source.openchamber.contributes.capabilities, ["prompt", "sessions", "model"]);
+  assert.equal(source.aiworker.contributes.panel.mobile, true);
+  assert.deepEqual(source.aiworker.contributes.capabilities, ["prompt", "sessions", "model"]);
 });
 
 test("hosted service emits native SDK notifications with its service token", async () => {

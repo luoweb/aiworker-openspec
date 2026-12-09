@@ -1,7 +1,7 @@
-import { mountBanner, mountButton, type BannerProps } from "@openchamber/sdk/ui";
+import { mountBanner, mountButton, type BannerProps } from "@aiworker/sdk/ui";
 import { addButtonIcon, createIcon } from "./button-icon.js";
 import { tooltip } from "./tooltips.js";
-import type { HostClient, ToastRequest } from "@openchamber/sdk";
+import type { HostClient, ToastRequest } from "@aiworker/sdk";
 
 export type Notify = (kind: ToastRequest["kind"], message: string) => Promise<void>;
 

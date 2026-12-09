@@ -1,10 +1,10 @@
 "use strict";
 (() => {
-  // node_modules/@openchamber/sdk/dist/api-version.js
-  var OPENCHAMBER_SDK_CHANNEL = "openchamber.sdk";
-  var OPENCHAMBER_SDK_API_VERSION = 1;
+  // node_modules/@aiworker/sdk/dist/api-version.js
+  var AIWORKER_SDK_CHANNEL = "aiworker.sdk";
+  var AIWORKER_SDK_API_VERSION = 1;
 
-  // node_modules/@openchamber/sdk/dist/scrollbar-style.js
+  // node_modules/@aiworker/sdk/dist/scrollbar-style.js
   var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
   var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -64,15 +64,15 @@
   }
   var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-  // node_modules/@openchamber/sdk/dist/workspace.js
+  // node_modules/@aiworker/sdk/dist/workspace.js
   var GUEST_STORAGE_KEY_MAX = 128;
   var GUEST_STORAGE_VALUE_BYTES = 65536;
 
-  // node_modules/@openchamber/sdk/dist/shells.js
+  // node_modules/@aiworker/sdk/dist/shells.js
   var GUEST_SHELL_ID_MAX = 128;
   var GUEST_SHELL_OUTPUT_TAIL_MAX = 65536;
 
-  // node_modules/@openchamber/sdk/dist/microphone.js
+  // node_modules/@aiworker/sdk/dist/microphone.js
   var GUEST_MICROPHONE_SAMPLE_RATE_MIN = 8e3;
   var GUEST_MICROPHONE_SAMPLE_RATE_MAX = 192e3;
   var GUEST_MICROPHONE_OPEN_TIMEOUT_MS = 12e4;
@@ -117,7 +117,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/status-controls.js
+  // node_modules/@aiworker/sdk/dist/status-controls.js
   var GUEST_STATUS_CONTROLS_MAX = 4;
   var GUEST_STATUS_CONTROL_ID = /^[a-z][a-z0-9-]{0,39}$/;
   var GUEST_STATUS_CONTROL_LABEL_MAX = 60;
@@ -160,12 +160,12 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/manifest.js
+  // node_modules/@aiworker/sdk/dist/manifest.js
   var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
   var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
   var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-  // node_modules/@openchamber/sdk/dist/session-events.js
+  // node_modules/@aiworker/sdk/dist/session-events.js
   var GUEST_SESSION_EVENT_TYPES = [
     "turn-finished",
     "turn-failed",
@@ -179,11 +179,11 @@
   var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
   var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-  // node_modules/@openchamber/sdk/dist/service-host.js
+  // node_modules/@aiworker/sdk/dist/service-host.js
   var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
   var MENTIONS_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/file-editor.js
+  // node_modules/@aiworker/sdk/dist/file-editor.js
   var GUEST_FILE_EDITOR_CONTENT_MAX = 2e7;
   var GUEST_FILE_EDITOR_VERSION_MAX = 256;
   var fileEditorPayloadSize = (value) => "bytes" in value ? value.bytes.byteLength : value.content.length;
@@ -202,7 +202,7 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/popover.js
+  // node_modules/@aiworker/sdk/dist/popover.js
   var GUEST_POPOVER_ID = /^[A-Za-z0-9_-]{1,80}$/;
   var GUEST_POPOVER_COORDINATE_MAX = 1e5;
   var GUEST_POPOVER_WIDTH_MIN = 160;
@@ -245,13 +245,25 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/contract.js
+  // node_modules/@aiworker/sdk/dist/navigation.js
+  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
+  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
+  var GUEST_WALKTHROUGH_BASE_MAX = 255;
+  var guestNavigationCalls = (request, nextId2, refuse) => ({
+    openCommit: (sha) => isGuestCommitSha(sha) ? request({ channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION, type: "open-commit", id: nextId2(), payload: { sha } }) : refuse("Commit id must be 7 to 64 hex characters."),
+    openWalkthrough: ({ base }) => {
+      const trimmed = base.trim();
+      if (!trimmed || trimmed.length > GUEST_WALKTHROUGH_BASE_MAX)
+        return refuse(`Base must contain 1 to ${GUEST_WALKTHROUGH_BASE_MAX} characters.`);
+      return request({ channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION, type: "open-walkthrough", id: nextId2(), payload: { base: trimmed } });
+    }
+  });
+
+  // node_modules/@aiworker/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
   var isPromptResult = (value) => Boolean(value && "sent" in value && !("sessionId" in value));
-  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
-  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
   var GUEST_TOAST_MAX = 500;
   var GUEST_CLIPBOARD_TEXT_MAX = 32e3;
   var GUEST_COMPOSE_TEXT_MAX = 16e3;
@@ -429,8 +441,8 @@
       return null;
     if (wire.ok === true) {
       const message = {
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "result",
         id: wire.id,
         ok: true
@@ -442,8 +454,8 @@
     }
     if (wire.ok === false && isNonEmptyString(wire.error)) {
       return {
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "result",
         id: wire.id,
         ok: false,
@@ -455,7 +467,7 @@
   };
   var readHostMessage = (data) => {
     const wire = asWireRecord(data);
-    if (!wire || wire.channel !== OPENCHAMBER_SDK_CHANNEL || wire.v !== OPENCHAMBER_SDK_API_VERSION)
+    if (!wire || wire.channel !== AIWORKER_SDK_CHANNEL || wire.v !== AIWORKER_SDK_API_VERSION)
       return null;
     if (wire.type === "result")
       return readResultMessage(wire);
@@ -464,7 +476,7 @@
     return wire;
   };
 
-  // node_modules/@openchamber/sdk/dist/host.js
+  // node_modules/@aiworker/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
   var HostRequestError = class extends Error {
@@ -541,7 +553,7 @@
     const listenForLateGenerate = () => {
       if (disposed || target.parent === target || lateGenerateListeners.size === 0 || lastReady?.features?.lateGenerateResults !== true)
         return;
-      post({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "generate-late-listen" });
+      post({ channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION, type: "generate-late-listen" });
     };
     const emit = (listeners, value) => {
       for (const listener of listeners) {
@@ -670,8 +682,8 @@
         const answer = (payload) => {
           if (!disposed)
             post({
-              channel: OPENCHAMBER_SDK_CHANNEL,
-              v: OPENCHAMBER_SDK_API_VERSION,
+              channel: AIWORKER_SDK_CHANNEL,
+              v: AIWORKER_SDK_API_VERSION,
               type: "action-result",
               id: message.id,
               payload
@@ -704,8 +716,8 @@
         const answer = (payload) => {
           if (!disposed)
             post({
-              channel: OPENCHAMBER_SDK_CHANNEL,
-              v: OPENCHAMBER_SDK_API_VERSION,
+              channel: AIWORKER_SDK_CHANNEL,
+              v: AIWORKER_SDK_API_VERSION,
               type: "file-snapshot-result",
               id: message.id,
               payload
@@ -733,8 +745,8 @@
       if (message.type === "resolve") {
         const answer = (payload) => {
           post({
-            channel: OPENCHAMBER_SDK_CHANNEL,
-            v: OPENCHAMBER_SDK_API_VERSION,
+            channel: AIWORKER_SDK_CHANNEL,
+            v: AIWORKER_SDK_API_VERSION,
             type: "resolve-result",
             id: message.id,
             payload
@@ -764,8 +776,8 @@
     };
     target.addEventListener("message", onMessage);
     post({
-      channel: OPENCHAMBER_SDK_CHANNEL,
-      v: OPENCHAMBER_SDK_API_VERSION,
+      channel: AIWORKER_SDK_CHANNEL,
+      v: AIWORKER_SDK_API_VERSION,
       type: "hello"
     });
     const send = (message, timeoutMs = requestTimeoutMs) => {
@@ -782,7 +794,7 @@
       });
     };
     const request = (message) => send(message).then(() => void 0);
-    const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
+    const envelope = { channel: AIWORKER_SDK_CHANNEL, v: AIWORKER_SDK_API_VERSION };
     const notify = (message) => {
       if (!disposed && target.parent !== target)
         post(message);
@@ -796,7 +808,7 @@
       if (microphone)
         throw new HostRequestError("HOST_REJECTED", "The microphone is already open in this frame.");
       if (lastReady?.features?.microphone !== true) {
-        throw new HostRequestError("UNSUPPORTED", "This OpenChamber cannot share the microphone with extensions.");
+        throw new HostRequestError("UNSUPPORTED", "This AiWorker cannot share the microphone with extensions.");
       }
       const AudioContextCtor = globalThis.AudioContext;
       if (typeof AudioContextCtor !== "function")
@@ -1202,58 +1214,52 @@
           return Promise.reject(new HostRequestError("HOST_REJECTED", `Toast copy text must contain 1 to ${GUEST_CLIPBOARD_TEXT_MAX} characters.`));
         }
         return request({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "toast",
           id: nextId(ids),
           payload: { ...payload, message }
         });
       },
       openUrl: (url) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "open-url",
         id: nextId(ids),
         payload: { url }
       }),
-      openCommit: (sha) => isGuestCommitSha(sha) ? request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "open-commit",
-        id: nextId(ids),
-        payload: { sha }
-      }) : Promise.reject(new HostRequestError("HOST_REJECTED", "Commit id must be 7 to 64 hex characters.")),
+      ...guestNavigationCalls(request, () => nextId(ids), (message) => Promise.reject(new HostRequestError("HOST_REJECTED", message))),
       answerBlock: (text2) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "block-answer",
         id: nextId(ids),
         payload: { text: text2.trim().slice(0, GUEST_BLOCK_ANSWER_MAX) }
       }),
       openSurface: (surfaceId) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "open-surface",
         id: nextId(ids),
         payload: { surfaceId }
       }),
       writeClipboard: (text2) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "clipboard-write",
         id: nextId(ids),
         payload: { text: text2 }
       }),
       compose: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "compose",
         id: nextId(ids),
         payload
       }),
       attach: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "attach",
         id: nextId(ids),
         payload: clampAttachRequest(payload)
@@ -1273,8 +1279,8 @@
           }
         }
         const result = await send({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "start-session",
           id: nextId(ids),
           payload: clampStartSessionRequest(payload)
@@ -1285,8 +1291,8 @@
         return result;
       },
       prompt: (payload) => send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "prompt",
         id: nextId(ids),
         payload: clampPromptRequest(payload)
@@ -1297,33 +1303,33 @@
         return result;
       }),
       sessionLink: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "session-link",
         id: nextId(ids),
         payload: clampAttachRequest(payload)
       }),
       close: () => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "close",
         id: nextId(ids)
       }),
       oauthStart: () => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "oauth-start",
         id: nextId(ids)
       }),
       oauthDisconnect: () => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "oauth-disconnect",
         id: nextId(ids)
       }),
       request: (payload) => (isGuestRequestPath(payload.path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "request",
         id: nextId(ids),
         payload
@@ -1334,8 +1340,8 @@
         return result;
       }),
       serviceRequest: (payload) => (isGuestRequestPath(payload.path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "service-request",
         id: nextId(ids),
         payload
@@ -1346,8 +1352,8 @@
         return result;
       }),
       serviceStatus: () => send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "service-status",
         id: nextId(ids)
       }).then((result) => {
@@ -1357,8 +1363,8 @@
         return result;
       }),
       readFile: (path) => (isGuestFilePath(path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "file-read",
         id: nextId(ids),
         payload: { path }
@@ -1376,8 +1382,8 @@
           return Promise.reject(new HostRequestError("FILE_TOO_LARGE", `Content is over ${GUEST_FILE_CONTENT_MAX} characters.`));
         }
         return send({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "file-write",
           id: nextId(ids),
           payload: { path, content }
@@ -1389,8 +1395,8 @@
         });
       },
       listDir: (path) => (isGuestFilePath(path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "file-list",
         id: nextId(ids),
         payload: { path }
@@ -1401,8 +1407,8 @@
         return result;
       }),
       stat: (path) => (isGuestFilePath(path) ? send({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "file-stat",
         id: nextId(ids),
         payload: { path }
@@ -1431,8 +1437,8 @@
         if (maxOutputTokens !== void 0)
           payload.maxOutputTokens = maxOutputTokens;
         return send({
-          channel: OPENCHAMBER_SDK_CHANNEL,
-          v: OPENCHAMBER_SDK_API_VERSION,
+          channel: AIWORKER_SDK_CHANNEL,
+          v: AIWORKER_SDK_API_VERSION,
           type: "generate",
           id: nextId(ids),
           payload
@@ -1454,15 +1460,15 @@
       },
       openMicrophone,
       setBadge: (count2) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "badge",
         id: nextId(ids),
         payload: { count: clampBadgeCount(count2) }
       }),
       setHeight: (height) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
+        channel: AIWORKER_SDK_CHANNEL,
+        v: AIWORKER_SDK_API_VERSION,
         type: "resize",
         id: nextId(ids),
         payload: { height: clampFrameHeight(height) }
@@ -1546,7 +1552,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/service-providers.js
+  // node_modules/@aiworker/sdk/dist/service-providers.js
   var BROWSER_CONTROL_ACTIONS = [
     "browser.open",
     "browser.snapshot",
@@ -1568,11 +1574,11 @@
   var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
   var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/service-surface.js
+  // node_modules/@aiworker/sdk/dist/service-surface.js
   var SURFACE_CONTROLLERS = ["none", "agent", "user"];
   var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
-  // node_modules/@openchamber/sdk/dist/ui/theme.js
+  // node_modules/@aiworker/sdk/dist/ui/theme.js
   var TOKEN_VARS = [
     ["--oc-bg", "background"],
     ["--oc-elevated", "elevated"],
@@ -1662,7 +1668,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/style.js
+  // node_modules/@aiworker/sdk/dist/ui/style.js
   var OC_ALIAS = {
     "surface-background": "bg",
     "surface-elevated": "elevated",
@@ -1973,7 +1979,7 @@ ${GUEST_SCROLLBAR_CSS}
 ${UI_SIZE_CSS}
 ${GUEST_UI_LOOK_CSS}`;
 
-  // node_modules/@openchamber/sdk/dist/ui/dom.js
+  // node_modules/@aiworker/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
   var clearNode = (node) => {
     while (node.firstChild) {
@@ -2032,7 +2038,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/button.js
+  // node_modules/@aiworker/sdk/dist/ui/button.js
   var ring = () => {
     const spinner = document.createElement("span");
     spinner.className = "oc-sdk-spinner-ring";
@@ -2080,7 +2086,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/field.js
+  // node_modules/@aiworker/sdk/dist/ui/field.js
   var mountTextField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2128,7 +2134,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/icons.js
+  // node_modules/@aiworker/sdk/dist/ui/icons.js
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ICON_PATH = {
     search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
@@ -2154,7 +2160,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return node;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/search.js
+  // node_modules/@aiworker/sdk/dist/ui/search.js
   var mountSearchField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2215,7 +2221,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/navigation.js
+  // node_modules/@aiworker/sdk/dist/ui/navigation.js
   var navigationKey = (event, axis = "vertical") => {
     const [next, previous] = axis === "vertical" ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
     if (event.key === next || event.ctrlKey && event.key.toLowerCase() === "n")
@@ -2249,7 +2255,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return target?.id ?? null;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/option.js
+  // node_modules/@aiworker/sdk/dist/ui/option.js
   var optionId = (uid, id) => `${uid}-${id ?? ""}`;
   var createOption = (uid, role, spec, on) => {
     const node = button("oc-sdk-option");
@@ -2290,7 +2296,7 @@ ${GUEST_UI_LOOK_CSS}`;
     container.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/popup.js
+  // node_modules/@aiworker/sdk/dist/ui/popup.js
   var placePopup = (popup, trigger) => {
     const rect = trigger.getBoundingClientRect();
     popup.style.minWidth = `${Math.round(rect.width)}px`;
@@ -2329,7 +2335,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/checkbox.js
+  // node_modules/@aiworker/sdk/dist/ui/checkbox.js
   var mountToggle = (root2, initial, role) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2373,7 +2379,7 @@ ${GUEST_UI_LOOK_CSS}`;
   var mountCheckbox = (root2, initial) => mountToggle(root2, initial, "checkbox");
   var mountSwitch = (root2, initial) => mountToggle(root2, initial, "switch");
 
-  // node_modules/@openchamber/sdk/dist/ui/tabs.js
+  // node_modules/@aiworker/sdk/dist/ui/tabs.js
   var mountTabs = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2433,7 +2439,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/badge.js
+  // node_modules/@aiworker/sdk/dist/ui/badge.js
   var applyTone = (node, tone2) => {
     setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
   };
@@ -2458,7 +2464,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/banner.js
+  // node_modules/@aiworker/sdk/dist/ui/banner.js
   var mountBanner = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2504,7 +2510,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/progress.js
+  // node_modules/@aiworker/sdk/dist/ui/progress.js
   var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
   var mountProgress = (root2, initial) => {
     ensureStyle(UI_CSS);
@@ -2553,7 +2559,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/menu.js
+  // node_modules/@aiworker/sdk/dist/ui/menu.js
   var actions = (items) => items.filter((item) => !("separator" in item));
   var menuCount = 0;
   var mountMenu = (root2, initial) => {
@@ -2658,6 +2664,422 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     };
   };
+
+  // src/panel/i18n.ts
+  var en = {
+    // Shared controls and status words
+    retry: "Retry",
+    cancel: "Cancel",
+    refresh: "Refresh",
+    delete: "Delete",
+    create: "Create",
+    close: "Close",
+    explore: "Explore",
+    verify: "Verify",
+    copy: "Copy",
+    loading: "Loading\u2026",
+    backToChanges: "Back to changes",
+    copyChangeName: "Copy change name",
+    deleteChange: "Delete change",
+    recordedObjective: "Recorded objective",
+    planningArtefacts: "Planning artefacts",
+    taskCompletion: "Task completion",
+    complete: "Complete",
+    pending: "Pending",
+    openSpecQuickstart: "OpenSpec quickstart",
+    panelTitle: "OpenSpec",
+    newChangeButton: "New change",
+    archiveAllButton: "Archive all",
+    refreshLabel: "Refresh",
+    settingsLabel: "Settings",
+    collapseAll: "Collapse all",
+    expandAll: "Expand all",
+    filterLabel: "Filter",
+    boardTallyText: (changes, done, total) => `${changes} changes \xB7 ${done} of ${total} tasks complete`,
+    noProjectSelected: "No project selected",
+    invalidServiceData: "The local OpenSpec service returned invalid data.",
+    creationUnknownCheck: "Creation outcome is unknown; check the original project before retrying.",
+    deletionUnknownCheck: "Deletion outcome is unknown; check the original project before retrying.",
+    contextChanged: "OpenSpec context changed.",
+    sessionReadLimit: "Session read limit reached. Refresh to clear retained reads.",
+    readFailed: "OpenSpec read failed.",
+    serviceNoOpenspecRoot: "This directory does not resolve to an OpenSpec project.",
+    serviceCliUnavailable: "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+    serviceCliTimeout: "The OpenSpec CLI request timed out.",
+    serviceRootChanged: "OpenSpec root changed.",
+    servicePlanningChanged: "OpenSpec planning target changed.",
+    changeNoLongerListed: "Change is no longer listed.",
+    documentTaskFallback: "Document task",
+    documentImageFallback: "Image",
+    // Stages and workflow actions
+    stagePlanning: "Planning",
+    stageReady: "Ready",
+    stageInProgress: "In progress",
+    stageComplete: "Complete",
+    stageArchived: "Archived",
+    actionPropose: "Propose",
+    actionApply: "Apply",
+    actionContinue: "Continue",
+    actionArchive: "Archive",
+    workflowFf: "Fast-forward",
+    workflowUpdate: "Update",
+    moreLabel: "More",
+    newChat: "New chat",
+    newWorktree: "New worktree",
+    addToChatHint: (label, worktree) => `Add ${label} to the current chat. Use the arrow to run it in a new chat${worktree ? " or worktree" : ""}.`,
+    placeCurrent: "current chat",
+    placeChat: "new chat",
+    placeWorktree: "new worktree",
+    inPlaceLabel: (label, place) => `${label} in ${place}`,
+    // Board
+    newChange: "new change",
+    archiveAll: "archive all",
+    searchChanges: "Search changes",
+    boardTally: (changes, done, total) => `${changes} changes \xB7 ${done} of ${total} tasks complete`,
+    selectProjectNotice: "Select an AiWorker project or worktree to view its OpenSpec changes.",
+    changesUnreadable: (ids) => `${ids} could not be read. Refresh to try again.`,
+    noMatchingChanges: "No matching changes",
+    noChangesHere: "No changes here",
+    artefactsLabel: (done, total, noTasks) => `${done} of ${total} artefacts${noTasks ? " \xB7 No tasks yet" : ""}`,
+    tasksComplete: (done, total) => `${done} of ${total} tasks complete`,
+    changeUnavailableCard: (id) => `${id} is no longer available.`,
+    changeStaleCard: (id) => `${id} is stale; latest summary unavailable.`,
+    // Detail
+    goalUnavailable: "Goal unavailable",
+    changeUnavailableDetail: "This change is no longer available. Refresh or return to the board.",
+    artefactProposal: "Proposal",
+    artefactSpecs: "Specs",
+    artefactDesign: "Design",
+    artefactTasks: "Tasks",
+    readinessWritten: "Written",
+    readinessReady: "Ready to write",
+    readinessBlocked: "Blocked",
+    readinessSkipped: "Skipped",
+    readinessReadyMessage: "Ready to write this artefact. Continue planning in chat.",
+    readinessBlockedMessage: (ids) => `Blocked until ${ids} is written or skipped.`,
+    readinessBlockedNoDetails: "Blocked by planning prerequisites; their details are not available.",
+    readinessSkippedMessage: "This artefact was skipped.",
+    noDocumentsForArtefact: "This artefact has no available documents yet.",
+    noPlanningDocuments: "This change has no available planning documents.",
+    documentReadFailed: " \xB7 Read failed",
+    loadingDocument: "Loading document\u2026",
+    // Tasks view
+    retryTasks: "Retry tasks",
+    loadingTasks: "Loading tasks\u2026",
+    noTasksTracked: "No tasks tracked yet.",
+    // Document view
+    retryDocument: "Retry document",
+    documentRenderingFailed: "Document rendering failed. Original source is shown.",
+    // Primary workflow action
+    prepareInCurrentChat: "Prepare in current chat",
+    runInNewWorktree: "Run in new worktree",
+    // Create dialog
+    newChangeTitle: "New change",
+    changeNameLabel: "Change name",
+    goalLabel: "Goal",
+    goalPlaceholder: "What should this change make possible?",
+    retryRead: "Retry read",
+    inspectChange: "Inspect change",
+    dismissAttempt: "Dismiss attempt",
+    creationUnknownRetry: "Creation outcome is unknown. Retry the read before creating again.",
+    returnToOriginal: (directory, root2) => ` Return to ${directory} (OpenSpec root ${root2}) to inspect or submit in the original project.`,
+    checkingMatchingChange: "Checking the original project for a matching change\u2026",
+    existingChangeFound: "Creation outcome is unknown. An existing change with this name was found for inspection.",
+    noMatchingChangeFound: "Creation outcome is unknown. The original project was refreshed; no matching change was found.",
+    creationUnknownWithError: (error) => `Creation outcome is unknown. ${error} Retry the read before creating again.`,
+    invalidChangeName: "Use lowercase letters or digits separated by single hyphens.",
+    goalRequired: "Goal is required.",
+    changeCreated: "Change created.",
+    originalProjectUnreadable: "The original project could not be read.",
+    // Delete dialog
+    deleteTitle: (name) => `Delete ${name}?`,
+    deleteDescription: (name) => `Permanently remove the planning folder for ${name}? This does not undo implementation or delete main specifications.`,
+    checkingOriginal: "Checking the original project for this change\u2026",
+    removalNotConfirmed: "Removal was not confirmed. The change is still listed. Close and confirm again before another attempt.",
+    deletionUnresolved: "Deletion outcome is unresolved. Retry the read of the original project before another attempt.",
+    // Archive dialog
+    archiveAllTitle: "Archive all completed changes?",
+    archiveAllDescription: "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use Refresh to see updates.",
+    startArchiving: "Start archiving",
+    // Controller notices and toasts
+    planningTargetChanged: "Planning target changed. Refresh to establish the new scope.",
+    changeNotAvailableInspect: "The observed change is no longer available for inspection.",
+    changeCouldNotRead: "Change could not be read.",
+    boardCouldNotLoad: "The board could not be loaded.",
+    promptPrepared: "Workflow prompt prepared in the open composer.",
+    promptFailed: "The workflow prompt could not be prepared.",
+    cannotOpenQuickstart: "Cannot open quickstart",
+    changeNameCopied: "Change name copied",
+    couldNotCopyName: "Could not copy change name",
+    cannotOpenLink: "Cannot open document link",
+    changeNotApplicable: "This change is no longer applicable. Refresh before starting Apply.",
+    applySessionTitle: (id) => `Apply ${id}`,
+    worktreeRetained: (name, directory) => ` Worktree ${name} at ${directory} is retained.`,
+    applyNotConfirmed: (session, sent, resource) => `Session ${session} exists, but Apply submission was not confirmed (${sent}).${resource} Inspect it before another attempt.`,
+    applyCreationFailed: (failure, resource) => `Apply creation failed (${failure}).${resource} Inspect worktrees and sessions before another attempt.`,
+    applyUnexpectedWorktree: (session, resource) => `Session ${session} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`,
+    applySubmitted: (session, unlinked) => `Apply submitted in session ${session}.${unlinked ? " Its workflow reference could not be saved." : ""}`,
+    applySessionNotOpened: (session) => `Apply session ${session} exists, but it could not be opened. Inspect that session; submission will not be repeated.`,
+    applyUncertain: (error) => `Apply launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${error}`,
+    worktreeInspectionFailed: "Worktree inspection failed. No creation was requested.",
+    workspaceInspectionFailed: "Host workspace inspection failed. Inspect worktrees and sessions before trying again.",
+    workspaceInspectionTimedOut: "Host workspace inspection timed out. No creation was requested.",
+    workspaceInspectionError: "Host workspace inspection failed.",
+    cannotIdentifyProject: "Cannot identify the originating registered project. No worktree was requested.",
+    sessionInspectionIncomplete: "Session inspection is incomplete. Inspect the project before trying again.",
+    worktreeCollision: (name, detail) => `Worktree or session for ${name} already exists${detail}. Inspect it instead of creating another worktree.`,
+    archiveSessionTitle: "Archive completed OpenSpec changes",
+    archiveSubmitted: (session, linked) => linked ? `Archive prompt submitted in session ${session}. Use refresh to see updates.` : `Archive prompt submitted in session ${session}, but its workflow reference could not be saved.`,
+    archiveNoModel: "No model was available.",
+    archiveSubmission: (sent) => `Submission ${sent}.`,
+    archiveNotSubmitted: (session, reason, linked) => `Session ${session} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${linked ? "" : " Its workflow reference was not saved."}`,
+    archiveSessionFailed: "The archive session could not be created. Inspect sessions before starting again.",
+    archiveLaunchFailed: (error) => `Archive launch failed: ${error}`,
+    archiveUncertain: "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically.",
+    // Workflow prompts composed into chat
+    promptTarget: (id) => `OpenSpec change "${id}"`,
+    promptGoal: (goal) => `
+Goal: ${goal}`,
+    promptExplore: (target, goal) => `Use your skill tool to load and invoke the openspec-explore skill for ${target}.${goal}
+
+Investigate the goal, relevant code, options and trade-offs for ${target}. Discuss findings without file changes or implementation. If no goal is recorded, inspect existing context and ask the user to clarify it if necessary; do not invent a goal.`,
+    promptPropose: (target, goal) => `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}
+
+Inspect ${target}'s status and current metadata. Preserve existing decisions and any recorded goal; only if current metadata has no goal, establish and record a concise goal from existing change context. Ask the user for clarification if the goal is unclear. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`,
+    promptApply: (target, goal, progress) => `Use your skill tool to load and invoke the openspec-apply-change skill for ${target}.${goal}${progress}
+
+Complete all remaining tasks in ${target}, then verify the implementation against its change artefacts. Resolve any issues found and verify again until all tasks are complete and verification passes. If blocked, report the blocker rather than marking unfinished work complete.`,
+    promptApplyProgress: (done, total) => `
+${done} of ${total} tasks complete. Pick up where implementation left off and complete the remaining tasks.`,
+    promptVerify: (target) => `Use your skill tool to load and invoke the openspec-verify-change skill for ${target}.`,
+    promptArchive: (target) => `Use your skill tool to load and invoke the openspec-archive-change skill for ${target}.`,
+    // Bulk archive prompt
+    archiveAllPrompt: `Archive all completed OpenSpec changes in this session's project/worktree.
+
+Run openspec list --json for a fresh active-change listing and resolve its OpenSpec planning context, honouring declared stores and the selected CLI root. Inspect each change with openspec status --change "<name>" --json and current CLI-reported task counts. Only changes with every applicable planning artefact done or explicitly skipped, a positive task total, and all tasks complete qualify. Skip unfinished, zero-task, unavailable or unreadable changes. Never use an incomplete-work warning override or infer successful verification from a Complete card or task counts.
+
+Use your skill tool to load and invoke the openspec-archive-change skill for each qualifying named change sequentially. Recheck completion before each archive and assess spec sync against the current main specs after any preceding archive. Preserve the skill's prerequisites, sync assessment, user choices and blockers; ask its required questions rather than treating this bulk request as permission to bypass them. Do not implement unfinished work or automatically resolve blockers.
+
+Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`
+  };
+  var zhCN = {
+    retry: "\u91CD\u8BD5",
+    cancel: "\u53D6\u6D88",
+    refresh: "\u5237\u65B0",
+    delete: "\u5220\u9664",
+    create: "\u521B\u5EFA",
+    close: "\u5173\u95ED",
+    explore: "\u63A2\u7D22",
+    verify: "\u9A8C\u8BC1",
+    copy: "\u590D\u5236",
+    loading: "\u52A0\u8F7D\u4E2D\u2026",
+    backToChanges: "\u8FD4\u56DE\u53D8\u66F4\u5217\u8868",
+    copyChangeName: "\u590D\u5236\u53D8\u66F4\u540D\u79F0",
+    deleteChange: "\u5220\u9664\u53D8\u66F4",
+    recordedObjective: "\u8BB0\u5F55\u7684\u76EE\u6807",
+    planningArtefacts: "\u89C4\u5212\u5DE5\u4EF6",
+    taskCompletion: "\u4EFB\u52A1\u5B8C\u6210\u5EA6",
+    complete: "\u5B8C\u6210",
+    pending: "\u5F85\u5904\u7406",
+    openSpecQuickstart: "\u5FEB\u901F\u5165\u95E8",
+    panelTitle: "\u89C4\u683C\u53D8\u66F4\u770B\u677F",
+    newChangeButton: "\u65B0\u5EFA\u53D8\u66F4",
+    archiveAllButton: "\u5168\u90E8\u5F52\u6863",
+    refreshLabel: "\u5237\u65B0",
+    settingsLabel: "\u8BBE\u7F6E",
+    collapseAll: "\u5168\u90E8\u6298\u53E0",
+    expandAll: "\u5168\u90E8\u5C55\u5F00",
+    filterLabel: "\u7B5B\u9009",
+    boardTallyText: (changes, done, total) => `${changes} \u4E2A\u53D8\u66F4 \xB7 ${done}/${total} \u4E2A\u4EFB\u52A1\u5DF2\u5B8C\u6210`,
+    noProjectSelected: "\u672A\u9009\u62E9\u9879\u76EE",
+    invalidServiceData: "\u672C\u5730 OpenSpec \u670D\u52A1\u8FD4\u56DE\u4E86\u65E0\u6548\u6570\u636E\u3002",
+    creationUnknownCheck: "\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\u3002\u8BF7\u68C0\u67E5\u539F\u9879\u76EE\u540E\u518D\u91CD\u8BD5\u3002",
+    deletionUnknownCheck: "\u5220\u9664\u7ED3\u679C\u672A\u77E5\u3002\u8BF7\u68C0\u67E5\u539F\u9879\u76EE\u540E\u518D\u91CD\u8BD5\u3002",
+    contextChanged: "OpenSpec \u4E0A\u4E0B\u6587\u5DF2\u66F4\u6539\u3002",
+    sessionReadLimit: "\u4F1A\u8BDD\u8BFB\u53D6\u5DF2\u8FBE\u4E0A\u9650\u3002\u8BF7\u5237\u65B0\u4EE5\u6E05\u9664\u4FDD\u7559\u7684\u8BFB\u53D6\u5185\u5BB9\u3002",
+    readFailed: "OpenSpec \u8BFB\u53D6\u5931\u8D25\u3002",
+    serviceNoOpenspecRoot: "\u5F53\u524D\u76EE\u5F55\u4E0D\u662F OpenSpec \u9879\u76EE\u3002",
+    serviceCliUnavailable: "OpenSpec CLI \u4E0D\u53EF\u7528\u3002\u8BF7\u5728\u670D\u52A1\u5668\u4E0A\u5B89\u88C5 openspec \u540E\u91CD\u8BD5\u3002",
+    serviceCliTimeout: "OpenSpec \u8BF7\u6C42\u8D85\u65F6\u3002",
+    serviceRootChanged: "OpenSpec \u6839\u76EE\u5F55\u5DF2\u66F4\u6539\u3002",
+    servicePlanningChanged: "OpenSpec \u89C4\u5212\u76EE\u6807\u5DF2\u66F4\u6539\u3002",
+    changeNoLongerListed: "\u6B64\u53D8\u66F4\u5DF2\u4E0D\u5728\u5217\u8868\u4E2D\u3002",
+    documentTaskFallback: "\u6587\u6863\u4EFB\u52A1",
+    documentImageFallback: "\u56FE\u7247",
+    stagePlanning: "\u89C4\u5212\u4E2D",
+    stageReady: "\u5C31\u7EEA",
+    stageInProgress: "\u8FDB\u884C\u4E2D",
+    stageComplete: "\u5DF2\u5B8C\u6210",
+    stageArchived: "\u5DF2\u5F52\u6863",
+    actionPropose: "\u62DF\u5B9A",
+    actionApply: "\u5B9E\u65BD",
+    actionContinue: "\u7EE7\u7EED",
+    actionArchive: "\u5F52\u6863",
+    workflowFf: "\u5FEB\u8FDB",
+    workflowUpdate: "\u66F4\u65B0",
+    moreLabel: "\u66F4\u591A",
+    newChat: "\u65B0\u5EFA\u4F1A\u8BDD",
+    newWorktree: "\u65B0\u5EFA\u5DE5\u4F5C\u6811",
+    addToChatHint: (label, worktree) => `\u5C06${label}\u6DFB\u52A0\u5230\u5F53\u524D\u4F1A\u8BDD\u3002\u4F7F\u7528\u7BAD\u5934\u53EF\u5728\u65B0\u4F1A\u8BDD${worktree ? "\u6216\u5DE5\u4F5C\u6811" : ""}\u4E2D\u8FD0\u884C\u3002`,
+    placeCurrent: "\u5F53\u524D\u4F1A\u8BDD",
+    placeChat: "\u65B0\u4F1A\u8BDD",
+    placeWorktree: "\u65B0\u5DE5\u4F5C\u6811",
+    inPlaceLabel: (label, place) => `\u5728${place}\u4E2D${label}`,
+    newChange: "\u65B0\u5EFA\u53D8\u66F4",
+    archiveAll: "\u5168\u90E8\u5F52\u6863",
+    searchChanges: "\u641C\u7D22\u53D8\u66F4",
+    boardTally: (changes, done, total) => `${changes} \u4E2A\u53D8\u66F4 \xB7 ${done}/${total} \u4E2A\u4EFB\u52A1\u5DF2\u5B8C\u6210`,
+    selectProjectNotice: "\u8BF7\u9009\u62E9\u4E00\u4E2A AiWorker \u9879\u76EE\u6216\u5DE5\u4F5C\u6811\u4EE5\u67E5\u770B\u5176 OpenSpec \u53D8\u66F4\u3002",
+    changesUnreadable: (ids) => `${ids} \u65E0\u6CD5\u8BFB\u53D6\u3002\u8BF7\u5237\u65B0\u91CD\u8BD5\u3002`,
+    noMatchingChanges: "\u6CA1\u6709\u5339\u914D\u7684\u53D8\u66F4",
+    noChangesHere: "\u6B64\u5904\u6CA1\u6709\u53D8\u66F4",
+    artefactsLabel: (done, total, noTasks) => `${done}/${total} \u4E2A\u5DE5\u4EF6${noTasks ? " \xB7 \u6682\u65E0\u4EFB\u52A1" : ""}`,
+    tasksComplete: (done, total) => `${done}/${total} \u4E2A\u4EFB\u52A1\u5DF2\u5B8C\u6210`,
+    changeUnavailableCard: (id) => `${id} \u5DF2\u4E0D\u53EF\u7528\u3002`,
+    changeStaleCard: (id) => `${id} \u5DF2\u8FC7\u671F\uFF1B\u65E0\u6CD5\u83B7\u53D6\u6700\u65B0\u6458\u8981\u3002`,
+    goalUnavailable: "\u6682\u65E0\u76EE\u6807",
+    changeUnavailableDetail: "\u6B64\u53D8\u66F4\u5DF2\u4E0D\u53EF\u7528\u3002\u8BF7\u5237\u65B0\u6216\u8FD4\u56DE\u53D8\u66F4\u5217\u8868\u3002",
+    artefactProposal: "\u63D0\u6848",
+    artefactSpecs: "\u89C4\u683C",
+    artefactDesign: "\u8BBE\u8BA1",
+    artefactTasks: "\u4EFB\u52A1",
+    readinessWritten: "\u5DF2\u64B0\u5199",
+    readinessReady: "\u53EF\u64B0\u5199",
+    readinessBlocked: "\u5DF2\u963B\u585E",
+    readinessSkipped: "\u5DF2\u8DF3\u8FC7",
+    readinessReadyMessage: "\u6B64\u5DE5\u4EF6\u5DF2\u53EF\u64B0\u5199\u3002\u8BF7\u5728\u5BF9\u8BDD\u4E2D\u7EE7\u7EED\u89C4\u5212\u3002",
+    readinessBlockedMessage: (ids) => `\u9700\u5148\u64B0\u5199\u6216\u8DF3\u8FC7 ${ids} \u624D\u80FD\u7EE7\u7EED\u3002`,
+    readinessBlockedNoDetails: "\u56E0\u89C4\u5212\u524D\u7F6E\u6761\u4EF6\u800C\u963B\u585E\uFF1B\u65E0\u6CD5\u83B7\u53D6\u5176\u8BE6\u60C5\u3002",
+    readinessSkippedMessage: "\u6B64\u5DE5\u4EF6\u5DF2\u8DF3\u8FC7\u3002",
+    noDocumentsForArtefact: "\u6B64\u5DE5\u4EF6\u6682\u65E0\u53EF\u7528\u6587\u6863\u3002",
+    noPlanningDocuments: "\u6B64\u53D8\u66F4\u6682\u65E0\u53EF\u7528\u7684\u89C4\u5212\u6587\u6863\u3002",
+    documentReadFailed: " \xB7 \u8BFB\u53D6\u5931\u8D25",
+    loadingDocument: "\u6B63\u5728\u52A0\u8F7D\u6587\u6863\u2026",
+    retryTasks: "\u91CD\u8BD5\u8BFB\u53D6\u4EFB\u52A1",
+    loadingTasks: "\u6B63\u5728\u52A0\u8F7D\u4EFB\u52A1\u2026",
+    noTasksTracked: "\u6682\u65E0\u4EFB\u52A1\u8BB0\u5F55\u3002",
+    retryDocument: "\u91CD\u8BD5\u8BFB\u53D6\u6587\u6863",
+    documentRenderingFailed: "\u6587\u6863\u6E32\u67D3\u5931\u8D25\u3002\u5DF2\u663E\u793A\u539F\u59CB\u5185\u5BB9\u3002",
+    prepareInCurrentChat: "\u5728\u5F53\u524D\u5BF9\u8BDD\u4E2D\u51C6\u5907",
+    runInNewWorktree: "\u5728\u65B0\u5DE5\u4F5C\u6811\u4E2D\u8FD0\u884C",
+    newChangeTitle: "\u65B0\u5EFA\u53D8\u66F4",
+    changeNameLabel: "\u53D8\u66F4\u540D\u79F0",
+    goalLabel: "\u76EE\u6807",
+    goalPlaceholder: "\u6B64\u53D8\u66F4\u5E94\u5B9E\u73B0\u4EC0\u4E48\uFF1F",
+    retryRead: "\u91CD\u8BD5\u8BFB\u53D6",
+    inspectChange: "\u68C0\u67E5\u53D8\u66F4",
+    dismissAttempt: "\u5FFD\u7565\u6B64\u6B21\u5C1D\u8BD5",
+    creationUnknownRetry: "\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\u3002\u8BF7\u91CD\u8BD5\u8BFB\u53D6\u540E\u518D\u521B\u5EFA\u3002",
+    returnToOriginal: (directory, root2) => ` \u8BF7\u8FD4\u56DE ${directory}\uFF08OpenSpec \u6839\u76EE\u5F55 ${root2}\uFF09\uFF0C\u4EE5\u5728\u539F\u9879\u76EE\u4E2D\u68C0\u67E5\u6216\u63D0\u4EA4\u3002`,
+    checkingMatchingChange: "\u6B63\u5728\u539F\u9879\u76EE\u4E2D\u68C0\u67E5\u662F\u5426\u5B58\u5728\u5339\u914D\u7684\u53D8\u66F4\u2026",
+    existingChangeFound: "\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\u3002\u5DF2\u627E\u5230\u540C\u540D\u53D8\u66F4\uFF0C\u53EF\u8FDB\u884C\u68C0\u67E5\u3002",
+    noMatchingChangeFound: "\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\u3002\u5DF2\u5237\u65B0\u539F\u9879\u76EE\uFF0C\u672A\u627E\u5230\u5339\u914D\u7684\u53D8\u66F4\u3002",
+    creationUnknownWithError: (error) => `\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\u3002${error} \u8BF7\u91CD\u8BD5\u8BFB\u53D6\u540E\u518D\u521B\u5EFA\u3002`,
+    invalidChangeName: "\u8BF7\u4F7F\u7528\u5C0F\u5199\u5B57\u6BCD\u6216\u6570\u5B57\uFF0C\u5E76\u4EE5\u5355\u4E2A\u8FDE\u5B57\u7B26\u5206\u9694\u3002",
+    goalRequired: "\u5FC5\u987B\u586B\u5199\u76EE\u6807\u3002",
+    changeCreated: "\u53D8\u66F4\u5DF2\u521B\u5EFA\u3002",
+    originalProjectUnreadable: "\u65E0\u6CD5\u8BFB\u53D6\u539F\u9879\u76EE\u3002",
+    deleteTitle: (name) => `\u5220\u9664 ${name}\uFF1F`,
+    deleteDescription: (name) => `\u6C38\u4E45\u5220\u9664 ${name} \u7684\u89C4\u5212\u6587\u4EF6\u5939\uFF1F\u6B64\u64CD\u4F5C\u4E0D\u4F1A\u64A4\u9500\u5B9E\u65BD\u5185\u5BB9\uFF0C\u4E5F\u4E0D\u4F1A\u5220\u9664\u4E3B\u89C4\u683C\u3002`,
+    checkingOriginal: "\u6B63\u5728\u539F\u9879\u76EE\u4E2D\u68C0\u67E5\u6B64\u53D8\u66F4\u2026",
+    removalNotConfirmed: "\u5220\u9664\u672A\u786E\u8BA4\u3002\u8BE5\u53D8\u66F4\u4ECD\u5B58\u5728\u3002\u8BF7\u5173\u95ED\u5E76\u518D\u6B21\u786E\u8BA4\u540E\u518D\u8BD5\u3002",
+    deletionUnresolved: "\u5220\u9664\u7ED3\u679C\u672A\u786E\u5B9A\u3002\u8BF7\u91CD\u8BD5\u8BFB\u53D6\u539F\u9879\u76EE\u540E\u518D\u8BD5\u3002",
+    archiveAllTitle: "\u5F52\u6863\u6240\u6709\u5DF2\u5B8C\u6210\u7684\u53D8\u66F4\uFF1F",
+    archiveAllDescription: "\u6B64\u64CD\u4F5C\u4F1A\u521B\u5EFA\u65B0\u4F1A\u8BDD\u5E76\u53D1\u9001\u63D0\u793A\uFF0C\u4EE5\u5F52\u6863\u672C\u9879\u76EE\u4E2D\u7684\u5DF2\u5B8C\u6210\u53D8\u66F4\u3002\u672A\u5B8C\u6210\u7684\u53D8\u66F4\u5C06\u88AB\u8DF3\u8FC7\u3002\u770B\u677F\u4FDD\u6301\u6253\u5F00\uFF1B\u4F7F\u7528\u5237\u65B0\u67E5\u770B\u66F4\u65B0\u3002",
+    startArchiving: "\u5F00\u59CB\u5F52\u6863",
+    planningTargetChanged: "\u89C4\u5212\u76EE\u6807\u5DF2\u66F4\u6539\u3002\u8BF7\u5237\u65B0\u4EE5\u5EFA\u7ACB\u65B0\u7684\u8303\u56F4\u3002",
+    changeNotAvailableInspect: "\u6240\u89C2\u5BDF\u7684\u53D8\u66F4\u5DF2\u65E0\u6CD5\u68C0\u67E5\u3002",
+    changeCouldNotRead: "\u65E0\u6CD5\u8BFB\u53D6\u53D8\u66F4\u3002",
+    boardCouldNotLoad: "\u65E0\u6CD5\u52A0\u8F7D\u770B\u677F\u3002",
+    promptPrepared: "\u5DE5\u4F5C\u6D41\u63D0\u793A\u5DF2\u51C6\u5907\u5230\u5F53\u524D\u8F93\u5165\u6846\u3002",
+    promptFailed: "\u65E0\u6CD5\u51C6\u5907\u5DE5\u4F5C\u6D41\u63D0\u793A\u3002",
+    cannotOpenQuickstart: "\u65E0\u6CD5\u6253\u5F00\u5FEB\u901F\u5165\u95E8",
+    changeNameCopied: "\u53D8\u66F4\u540D\u79F0\u5DF2\u590D\u5236",
+    couldNotCopyName: "\u65E0\u6CD5\u590D\u5236\u53D8\u66F4\u540D\u79F0",
+    cannotOpenLink: "\u65E0\u6CD5\u6253\u5F00\u6587\u6863\u94FE\u63A5",
+    changeNotApplicable: "\u6B64\u53D8\u66F4\u5DF2\u4E0D\u9002\u7528\u3002\u8BF7\u5728\u5F00\u59CB\u5B9E\u65BD\u524D\u5237\u65B0\u3002",
+    applySessionTitle: (id) => `\u5B9E\u65BD ${id}`,
+    worktreeRetained: (name, directory) => ` \u5DE5\u4F5C\u6811 ${name}\uFF08\u4F4D\u4E8E ${directory}\uFF09\u5DF2\u4FDD\u7559\u3002`,
+    applyNotConfirmed: (session, sent, resource) => `\u4F1A\u8BDD ${session} \u5DF2\u5B58\u5728\uFF0C\u4F46\u5B9E\u65BD\u63D0\u4EA4\u672A\u786E\u8BA4\uFF08${sent}\uFF09\u3002${resource} \u8BF7\u5728\u518D\u6B21\u5C1D\u8BD5\u524D\u68C0\u67E5\u3002`,
+    applyCreationFailed: (failure, resource) => `\u5B9E\u65BD\u521B\u5EFA\u5931\u8D25\uFF08${failure}\uFF09\u3002${resource} \u8BF7\u5728\u518D\u6B21\u5C1D\u8BD5\u524D\u68C0\u67E5\u5DE5\u4F5C\u6811\u548C\u4F1A\u8BDD\u3002`,
+    applyUnexpectedWorktree: (session, resource) => `\u4F1A\u8BDD ${session} \u8FD4\u56DE\u4E86\u610F\u5916\u7684\u5DE5\u4F5C\u6811\u7ED3\u679C\u3002${resource} \u8BF7\u5728\u518D\u6B21\u5C1D\u8BD5\u524D\u68C0\u67E5\u3002`,
+    applySubmitted: (session, unlinked) => `\u5B9E\u65BD\u5DF2\u5728\u4F1A\u8BDD ${session} \u4E2D\u63D0\u4EA4\u3002${unlinked ? " \u5176\u5DE5\u4F5C\u6D41\u5F15\u7528\u65E0\u6CD5\u4FDD\u5B58\u3002" : ""}`,
+    applySessionNotOpened: (session) => `\u5B9E\u65BD\u4F1A\u8BDD ${session} \u5DF2\u5B58\u5728\uFF0C\u4F46\u65E0\u6CD5\u6253\u5F00\u3002\u8BF7\u68C0\u67E5\u8BE5\u4F1A\u8BDD\uFF1B\u63D0\u4EA4\u4E0D\u4F1A\u91CD\u590D\u3002`,
+    applyUncertain: (error) => `\u5B9E\u65BD\u542F\u52A8\u7ED3\u679C\u4E0D\u786E\u5B9A\u3002\u53EF\u80FD\u5DF2\u521B\u5EFA\u5DE5\u4F5C\u6811\u3001\u4F1A\u8BDD\u6216\u5DF2\u53D1\u9001\u63D0\u793A\u3002\u8BF7\u5728\u518D\u6B21\u5C1D\u8BD5\u524D\u68C0\u67E5\u5DE5\u4F5C\u6811\u548C\u4F1A\u8BDD\uFF1B\u6B64\u542F\u52A8\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002${error}`,
+    worktreeInspectionFailed: "\u5DE5\u4F5C\u6811\u68C0\u67E5\u5931\u8D25\u3002\u672A\u8BF7\u6C42\u521B\u5EFA\u3002",
+    workspaceInspectionFailed: "\u4E3B\u673A\u5DE5\u4F5C\u533A\u68C0\u67E5\u5931\u8D25\u3002\u8BF7\u5728\u91CD\u8BD5\u524D\u68C0\u67E5\u5DE5\u4F5C\u6811\u548C\u4F1A\u8BDD\u3002",
+    workspaceInspectionTimedOut: "\u4E3B\u673A\u5DE5\u4F5C\u533A\u68C0\u67E5\u8D85\u65F6\u3002\u672A\u8BF7\u6C42\u521B\u5EFA\u3002",
+    workspaceInspectionError: "\u4E3B\u673A\u5DE5\u4F5C\u533A\u68C0\u67E5\u5931\u8D25\u3002",
+    cannotIdentifyProject: "\u65E0\u6CD5\u786E\u5B9A\u539F\u59CB\u6CE8\u518C\u9879\u76EE\u3002\u672A\u8BF7\u6C42\u521B\u5EFA\u5DE5\u4F5C\u6811\u3002",
+    sessionInspectionIncomplete: "\u4F1A\u8BDD\u68C0\u67E5\u672A\u5B8C\u6210\u3002\u8BF7\u5728\u91CD\u8BD5\u524D\u68C0\u67E5\u8BE5\u9879\u76EE\u3002",
+    worktreeCollision: (name, detail) => `\u9002\u7528\u4E8E ${name} \u7684\u5DE5\u4F5C\u6811\u6216\u4F1A\u8BDD\u5DF2\u5B58\u5728${detail}\u3002\u8BF7\u68C0\u67E5\u5B83\uFF0C\u800C\u4E0D\u662F\u521B\u5EFA\u53E6\u4E00\u4E2A\u5DE5\u4F5C\u6811\u3002`,
+    archiveSessionTitle: "\u5F52\u6863\u5DF2\u5B8C\u6210\u7684 OpenSpec \u53D8\u66F4",
+    archiveSubmitted: (session, linked) => linked ? `\u5F52\u6863\u63D0\u793A\u5DF2\u5728\u4F1A\u8BDD ${session} \u4E2D\u63D0\u4EA4\u3002\u4F7F\u7528\u5237\u65B0\u67E5\u770B\u66F4\u65B0\u3002` : `\u5F52\u6863\u63D0\u793A\u5DF2\u5728\u4F1A\u8BDD ${session} \u4E2D\u63D0\u4EA4\uFF0C\u4F46\u5176\u5DE5\u4F5C\u6D41\u5F15\u7528\u65E0\u6CD5\u4FDD\u5B58\u3002`,
+    archiveNoModel: "\u6CA1\u6709\u53EF\u7528\u7684\u6A21\u578B\u3002",
+    archiveSubmission: (sent) => `\u63D0\u4EA4\u72B6\u6001\uFF1A${sent}\u3002`,
+    archiveNotSubmitted: (session, reason, linked) => `\u4F1A\u8BDD ${session} \u5DF2\u5B58\u5728\uFF0C\u4F46\u5F52\u6863\u63D0\u793A\u672A\u6210\u529F\u63D0\u4EA4\u3002${reason} \u8BF7\u5728\u518D\u6B21\u5C1D\u8BD5\u524D\u68C0\u67E5\u6B64\u4F1A\u8BDD\u3002${linked ? "" : " \u5176\u5DE5\u4F5C\u6D41\u5F15\u7528\u672A\u4FDD\u5B58\u3002"}`,
+    archiveSessionFailed: "\u65E0\u6CD5\u521B\u5EFA\u5F52\u6863\u4F1A\u8BDD\u3002\u8BF7\u5728\u518D\u6B21\u5C1D\u8BD5\u524D\u68C0\u67E5\u4F1A\u8BDD\u3002",
+    archiveLaunchFailed: (error) => `\u5F52\u6863\u542F\u52A8\u5931\u8D25\uFF1A${error}`,
+    archiveUncertain: "\u5F52\u6863\u542F\u52A8\u7ED3\u679C\u4E0D\u786E\u5B9A\u3002\u53EF\u80FD\u5DF2\u521B\u5EFA\u4F1A\u8BDD\u6216\u5DF2\u53D1\u9001\u63D0\u793A\u3002\u8BF7\u5728\u518D\u6B21\u5C1D\u8BD5\u524D\u68C0\u67E5\u4F1A\u8BDD\uFF1B\u6B64\u542F\u52A8\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002",
+    promptTarget: (id) => `OpenSpec \u53D8\u66F4\u201C${id}\u201D`,
+    promptGoal: (goal) => `
+\u76EE\u6807\uFF1A${goal}`,
+    promptExplore: (target, goal) => `\u8BF7\u4F7F\u7528\u4F60\u7684 skill \u5DE5\u5177\u52A0\u8F7D\u5E76\u8C03\u7528 openspec-explore \u6280\u80FD\uFF0C\u9488\u5BF9 ${target}\u3002${goal}
+
+\u8C03\u67E5 ${target} \u7684\u76EE\u6807\u3001\u76F8\u5173\u4EE3\u7801\u3001\u9009\u9879\u4E0E\u6743\u8861\u3002\u4EC5\u8BA8\u8BBA\u53D1\u73B0\uFF0C\u4E0D\u4FEE\u6539\u6587\u4EF6\u6216\u5B9E\u65BD\u3002\u5982\u679C\u672A\u8BB0\u5F55\u76EE\u6807\uFF0C\u8BF7\u68C0\u67E5\u73B0\u6709\u4E0A\u4E0B\u6587\uFF0C\u5FC5\u8981\u65F6\u5411\u7528\u6237\u8BE2\u95EE\u6F84\u6E05\uFF1B\u8BF7\u52FF\u81C6\u9020\u76EE\u6807\u3002`,
+    promptPropose: (target, goal) => `\u8BF7\u4F7F\u7528\u4F60\u7684 skill \u5DE5\u5177\u52A0\u8F7D\u5E76\u8C03\u7528 openspec-propose \u6280\u80FD\uFF0C\u9488\u5BF9 ${target}\uFF08\u73B0\u6709\u53D8\u66F4\uFF09\u3002${goal}
+
+\u68C0\u67E5 ${target} \u7684\u72B6\u6001\u548C\u5F53\u524D\u5143\u6570\u636E\u3002\u4FDD\u7559\u5DF2\u6709\u51B3\u7B56\u548C\u5DF2\u8BB0\u5F55\u7684\u76EE\u6807\uFF1B\u4EC5\u5F53\u5F53\u524D\u5143\u6570\u636E\u6CA1\u6709\u76EE\u6807\u65F6\uFF0C\u6839\u636E\u73B0\u6709\u53D8\u66F4\u4E0A\u4E0B\u6587\u5EFA\u7ACB\u5E76\u8BB0\u5F55\u4E00\u4E2A\u7B80\u6D01\u76EE\u6807\u3002\u5982\u679C\u76EE\u6807\u4E0D\u6E05\u6670\uFF0C\u8BF7\u5411\u7528\u6237\u8BE2\u95EE\u6F84\u6E05\u3002\u6309\u7167 OpenSpec \u7684\u5DE5\u4EF6\u8BF4\u660E\u5B8C\u6210\u6B64\u73B0\u6709\u6846\u67B6\u7684\u89C4\u5212\uFF0C\u5E76\u8865\u5168\u7F3A\u5931\u7684\u89C4\u5212\u5DE5\u4EF6\u3002\u8BF7\u52FF\u521B\u5EFA\u65B0\u53D8\u66F4\u6216\u5B9E\u65BD\u4EE3\u7801\u3002\u5982\u679C\u6280\u80FD\u8981\u6C42\u521B\u5EFA\u65B0\u53D8\u66F4\uFF0C\u8BF7\u8BF4\u660E\u51B2\u7A81\uFF0C\u800C\u4E0D\u662F\u521B\u5EFA\u53E6\u4E00\u4E2A\u53D8\u66F4\u3002`,
+    promptApply: (target, goal, progress) => `\u8BF7\u4F7F\u7528\u4F60\u7684 skill \u5DE5\u5177\u52A0\u8F7D\u5E76\u8C03\u7528 openspec-apply-change \u6280\u80FD\uFF0C\u9488\u5BF9 ${target}\u3002${goal}${progress}
+
+\u5B8C\u6210 ${target} \u4E2D\u6240\u6709\u5269\u4F59\u4EFB\u52A1\uFF0C\u5E76\u6839\u636E\u5176\u53D8\u66F4\u5DE5\u4EF6\u9A8C\u8BC1\u5B9E\u65BD\u3002\u53D1\u73B0\u95EE\u9898\u65F6\u89E3\u51B3\u5E76\u518D\u6B21\u9A8C\u8BC1\uFF0C\u76F4\u5230\u6240\u6709\u4EFB\u52A1\u5B8C\u6210\u4E14\u9A8C\u8BC1\u901A\u8FC7\u3002\u5982\u9047\u5230\u963B\u585E\uFF0C\u8BF7\u62A5\u544A\u963B\u585E\u9879\uFF0C\u800C\u4E0D\u662F\u5C06\u672A\u5B8C\u6210\u5DE5\u4F5C\u6807\u8BB0\u4E3A\u5B8C\u6210\u3002`,
+    promptApplyProgress: (done, total) => `
+\u5DF2\u5B8C\u6210 ${done}/${total} \u4E2A\u4EFB\u52A1\u3002\u4ECE\u5B9E\u65BD\u4E2D\u65AD\u5904\u7EE7\u7EED\uFF0C\u5B8C\u6210\u5269\u4F59\u4EFB\u52A1\u3002`,
+    promptVerify: (target) => `\u8BF7\u4F7F\u7528\u4F60\u7684 skill \u5DE5\u5177\u52A0\u8F7D\u5E76\u8C03\u7528 openspec-verify-change \u6280\u80FD\uFF0C\u9488\u5BF9 ${target}\u3002`,
+    promptArchive: (target) => `\u8BF7\u4F7F\u7528\u4F60\u7684 skill \u5DE5\u5177\u52A0\u8F7D\u5E76\u8C03\u7528 openspec-archive-change \u6280\u80FD\uFF0C\u9488\u5BF9 ${target}\u3002`,
+    archiveAllPrompt: `\u5F52\u6863\u672C\u4F1A\u8BDD\u9879\u76EE/\u5DE5\u4F5C\u6811\u4E2D\u6240\u6709\u5DF2\u5B8C\u6210\u7684 OpenSpec \u53D8\u66F4\u3002
+
+\u8FD0\u884C openspec list --json \u83B7\u53D6\u6700\u65B0\u7684\u6D3B\u52A8\u53D8\u66F4\u5217\u8868\uFF0C\u5E76\u89E3\u6790\u5176 OpenSpec \u89C4\u5212\u4E0A\u4E0B\u6587\uFF0C\u9075\u5FAA\u58F0\u660E\u7684\u5B58\u50A8\u533A\u548C\u6240\u9009 CLI \u6839\u76EE\u5F55\u3002\u4F7F\u7528 openspec status --change "<name>" --json \u53CA CLI \u62A5\u544A\u7684\u5F53\u524D\u4EFB\u52A1\u6570\u9010\u9879\u68C0\u67E5\u53D8\u66F4\u3002\u53EA\u6709\u5F53\u6240\u6709\u9002\u7528\u7684\u89C4\u5212\u5DE5\u4EF6\u5747\u5DF2\u5B8C\u6210\u6216\u660E\u786E\u8DF3\u8FC7\u3001\u4EFB\u52A1\u603B\u6570\u5927\u4E8E\u96F6\u4E14\u6240\u6709\u4EFB\u52A1\u5747\u5B8C\u6210\u65F6\uFF0C\u53D8\u66F4\u624D\u7B26\u5408\u6761\u4EF6\u3002\u8DF3\u8FC7\u672A\u5B8C\u6210\u3001\u96F6\u4EFB\u52A1\u3001\u4E0D\u53EF\u7528\u6216\u65E0\u6CD5\u8BFB\u53D6\u7684\u53D8\u66F4\u3002\u5207\u52FF\u4F7F\u7528\u672A\u5B8C\u6210\u5DE5\u4F5C\u8B66\u544A\u8986\u76D6\uFF0C\u4E5F\u4E0D\u8981\u6839\u636E\u201C\u5DF2\u5B8C\u6210\u201D\u5361\u7247\u6216\u4EFB\u52A1\u6570\u63A8\u65AD\u9A8C\u8BC1\u6210\u529F\u3002
+
+\u5BF9\u6BCF\u4E00\u4E2A\u7B26\u5408\u6761\u4EF6\u7684\u547D\u540D\u53D8\u66F4\uFF0C\u4F9D\u6B21\u4F7F\u7528\u4F60\u7684 skill \u5DE5\u5177\u52A0\u8F7D\u5E76\u8C03\u7528 openspec-archive-change \u6280\u80FD\u3002\u6BCF\u6B21\u5F52\u6863\u524D\u91CD\u65B0\u68C0\u67E5\u5B8C\u6210\u72B6\u6001\uFF0C\u5E76\u5728\u4EFB\u4F55\u524D\u7F6E\u5F52\u6863\u4E4B\u540E\u8BC4\u4F30\u4E0E\u5F53\u524D\u4E3B\u89C4\u683C\u7684\u89C4\u683C\u540C\u6B65\u60C5\u51B5\u3002\u9075\u5FAA\u6280\u80FD\u7684\u524D\u7F6E\u6761\u4EF6\u3001\u540C\u6B65\u8BC4\u4F30\u3001\u7528\u6237\u9009\u62E9\u548C\u963B\u585E\u5904\u7406\uFF1B\u8BE2\u95EE\u5176\u5FC5\u9700\u95EE\u9898\uFF0C\u800C\u4E0D\u662F\u5C06\u672C\u6B21\u6279\u91CF\u8BF7\u6C42\u89C6\u4E3A\u7ED5\u8FC7\u5B83\u4EEC\u7684\u8BB8\u53EF\u3002\u8BF7\u52FF\u5B9E\u65BD\u672A\u5B8C\u6210\u5DE5\u4F5C\uFF0C\u4E5F\u4E0D\u8981\u81EA\u52A8\u89E3\u51B3\u963B\u585E\u3002
+
+\u62A5\u544A\u5DF2\u5F52\u6863\u3001\u5DF2\u8DF3\u8FC7\u548C\u5DF2\u963B\u585E\u7684\u53D8\u66F4\u53CA\u539F\u56E0\u3002\u5982\u679C\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u53D8\u66F4\uFF0C\u8BF7\u52FF\u8FDB\u884C\u4EFB\u4F55 OpenSpec \u53D8\u66F4\uFF0C\u5E76\u62A5\u544A\u8BE5\u7ED3\u679C\u3002`
+  };
+  var dictionaries = {
+    en,
+    zh: zhCN,
+    "zh-cn": zhCN,
+    "zh-hans": zhCN,
+    "zh-sg": zhCN
+  };
+  var strings = en;
+  var languageTag = "en";
+  function setLocale(locale) {
+    const raw = (locale ?? "en").trim();
+    const lower = raw.toLowerCase();
+    const key = lower.replace("_", "-");
+    const base = key.startsWith("zh-") ? void 0 : dictionaries[key.split("-")[0]];
+    const chosen = dictionaries[key] ?? base ?? en;
+    strings = chosen;
+    languageTag = chosen === zhCN ? "zh-CN" : "en";
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = languageTag;
+      document.title = strings.panelTitle;
+    }
+  }
+  var isChinese = () => strings === zhCN;
+  function serviceErrorText(code, fallback) {
+    switch (code) {
+      case "NO_OPENSPEC_ROOT":
+        return strings.serviceNoOpenspecRoot;
+      case "CLI_UNAVAILABLE":
+        return strings.serviceCliUnavailable;
+      case "CLI_TIMEOUT":
+        return strings.serviceCliTimeout;
+      default:
+        return fallback;
+    }
+  }
 
   // src/model.ts
   function requiredArtifactIds(change) {
@@ -3049,10 +3471,7 @@ ${GUEST_UI_LOOK_CSS}`;
     openspec;
   };
   function invalid() {
-    return new ServiceRequestError(
-      "BAD_SERVICE_DATA",
-      "The local OpenSpec service returned invalid data."
-    );
+    return new ServiceRequestError("BAD_SERVICE_DATA", strings.invalidServiceData);
   }
   function createClient(host2) {
     async function request(path, body) {
@@ -3113,9 +3532,9 @@ ${GUEST_UI_LOOK_CSS}`;
     };
     const checkScope = (scope, value) => {
       if (value.root !== scope.root)
-        throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+        throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
       if (value.planning !== scope.planning)
-        throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+        throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
     };
     const boardScope = (scope) => ({
       ...scoped(scope),
@@ -3211,9 +3630,9 @@ ${GUEST_UI_LOOK_CSS}`;
         });
         const listing = decode(value, decodeListing);
         if (listing.directory !== directory || expectedRoot && listing.root !== expectedRoot)
-          throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+          throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
         if (expectedPlanning && listing.planning !== expectedPlanning)
-          throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+          throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
         return listing;
       },
       summaries: async (scope, entries2) => {
@@ -3226,16 +3645,16 @@ ${GUEST_UI_LOOK_CSS}`;
           decodeSummaries
         );
         if (value.root !== scope.root)
-          throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+          throw new ServiceRequestError("ROOT_CHANGED", strings.serviceRootChanged);
         if (value.planning !== scope.planning)
-          throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+          throw new ServiceRequestError("PLANNING_CHANGED", strings.servicePlanningChanged);
         const byId = new Map(value.changes.map((item) => [item.id, item]));
         return entries2.map((entry) => {
           const item = byId.get(entry.id);
           if (!item)
             return {
               id: entry.id,
-              error: new ServiceRequestError("CHANGE_UNAVAILABLE", "Change is no longer listed.")
+              error: new ServiceRequestError("CHANGE_UNAVAILABLE", strings.changeNoLongerListed)
             };
           if ("error" in item)
             return {
@@ -3293,11 +3712,7 @@ ${GUEST_UI_LOOK_CSS}`;
         } catch (caught) {
           if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
             throw caught;
-          throw new ServiceRequestError(
-            "CREATE_UNKNOWN",
-            "Creation outcome is unknown; check the original project before retrying.",
-            "unknown"
-          );
+          throw new ServiceRequestError("CREATE_UNKNOWN", strings.creationUnknownCheck, "unknown");
         }
         if (value.root !== scope.root || value.change !== name)
           throw new ServiceRequestError(
@@ -3365,7 +3780,7 @@ ${GUEST_UI_LOOK_CSS}`;
     function read(scope, key, load, retry = false) {
       if (!active2(scope))
         return {
-          state: { value: null, pending: false, error: new Error("OpenSpec context changed.") },
+          state: { value: null, pending: false, error: new Error(strings.contextChanged) },
           completion: null
         };
       let entry = cache.get(key);
@@ -3384,9 +3799,7 @@ ${GUEST_UI_LOOK_CSS}`;
           if (started !== generation || !active2(scope) || cache.get(key) !== current) return;
           const size = new TextEncoder().encode(JSON.stringify(value)).length;
           if (bytes + size > maxBytes) {
-            current.error = new Error(
-              "Session read limit reached. Refresh to clear retained reads."
-            );
+            current.error = new Error(strings.sessionReadLimit);
           } else {
             current.value = value;
             current.bytes = size;
@@ -3395,7 +3808,7 @@ ${GUEST_UI_LOOK_CSS}`;
         },
         (caught) => {
           if (started === generation && active2(scope) && cache.get(key) === current)
-            current.error = caught instanceof Error ? caught : new Error("OpenSpec read failed.");
+            current.error = caught instanceof Error ? caught : new Error(strings.readFailed);
         }
       ).then(() => {
         if (current.pending === completion) current.pending = null;
@@ -3454,12 +3867,18 @@ ${GUEST_UI_LOOK_CSS}`;
 
   // src/panel/workflow.ts
   var stages = [
-    { id: "planning", label: "Planning", action: "propose" },
-    { id: "ready", label: "Ready", action: "apply" },
-    { id: "progress", label: "In progress", action: "apply" },
-    { id: "complete", label: "Complete", action: "archive" }
+    { id: "planning", action: "propose" },
+    { id: "ready", action: "apply" },
+    { id: "progress", action: "apply" },
+    { id: "complete", action: "archive" }
   ];
-  var stageLabel = (stage) => stages.find((item) => item.id === stage).label;
+  var stageLabels = {
+    planning: () => strings.stagePlanning,
+    ready: () => strings.stageReady,
+    progress: () => strings.stageInProgress,
+    complete: () => strings.stageComplete
+  };
+  var stageLabel = (stage) => stageLabels[stage]();
   var workflowDestinations = (workflow) => workflow === "apply" ? ["current", "chat", "worktree"] : ["current", "chat"];
   var workflows = {
     planning: ["propose", "explore"],
@@ -3581,7 +4000,26 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // src/panel/primary-action.ts
-  var actionLabel = (workflow) => workflow === "ff" ? "Fast-forward" : workflow[0].toUpperCase() + workflow.slice(1);
+  var actionLabel = (workflow) => {
+    switch (workflow) {
+      case "propose":
+        return strings.actionPropose;
+      case "ff":
+        return strings.workflowFf;
+      case "continue":
+        return strings.actionContinue;
+      case "explore":
+        return strings.explore;
+      case "apply":
+        return strings.actionApply;
+      case "update":
+        return strings.workflowUpdate;
+      case "verify":
+        return strings.verify;
+      case "archive":
+        return strings.actionArchive;
+    }
+  };
   function mountPrimaryAction(root2) {
     root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
@@ -3589,7 +4027,7 @@ ${GUEST_UI_LOOK_CSS}`;
     let opened = null;
     const moreRoot = document.createElement("span");
     const more = mountMenu(moreRoot, {
-      label: "More",
+      label: strings.moreLabel,
       variant: "secondary",
       size: "sm",
       items: [],
@@ -3607,7 +4045,7 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     });
     const trigger = moreRoot.querySelector("button");
-    trigger.setAttribute("aria-label", "More");
+    trigger.setAttribute("aria-label", strings.moreLabel);
     const capture = (event) => {
       if (!state || state.disabled || state.pending) {
         event.preventDefault();
@@ -3640,7 +4078,7 @@ ${GUEST_UI_LOOK_CSS}`;
           }
           const label = actionLabel(workflow);
           const destinations = workflowDestinations(workflow);
-          const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+          const hint = strings.addToChatHint(label, destinations.includes("worktree"));
           control.handle.update({
             label,
             variant: workflow === offered[0] ? "default" : "secondary",
@@ -3650,7 +4088,7 @@ ${GUEST_UI_LOOK_CSS}`;
             activate: () => next.action(`${workflow}:current`),
             items: destinations.filter((destination) => destination !== "current").map((destination) => ({
               id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
+              label: destination === "chat" ? strings.newChat : strings.newWorktree,
               disabled: next.disabled || next.pending
             })),
             select: (id) => {
@@ -3667,10 +4105,14 @@ ${GUEST_UI_LOOK_CSS}`;
           if (items.length) items.push({ separator: true });
           const label = actionLabel(workflow);
           for (const destination of workflowDestinations(workflow)) {
-            const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[destination];
+            const place = {
+              current: strings.placeCurrent,
+              chat: strings.placeChat,
+              worktree: strings.placeWorktree
+            }[destination];
             items.push({
               id: `${workflow}:${destination}`,
-              label: `${label} in ${place}`,
+              label: strings.inPlaceLabel(label, place),
               disabled: next.disabled || next.pending
             });
           }
@@ -3697,8 +4139,11 @@ ${GUEST_UI_LOOK_CSS}`;
     root2.className = "help-control icon-control";
     const handle = mountButton(root2, { label: "", variant: "ghost", size: "sm", onClick });
     const button2 = root2.querySelector("button");
-    button2.setAttribute("aria-label", "OpenSpec quickstart");
-    tooltip(button2, "OpenSpec quickstart");
+    const setLabel = () => {
+      button2.setAttribute("aria-label", strings.openSpecQuickstart);
+      tooltip(button2, strings.openSpecQuickstart);
+    };
+    setLabel();
     const icon2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     icon2.setAttribute("viewBox", "0 0 24 24");
     icon2.setAttribute("width", "16");
@@ -3724,7 +4169,10 @@ ${GUEST_UI_LOOK_CSS}`;
     dot.setAttribute("fill", "currentColor");
     icon2.append(outline, hook, dot);
     button2.prepend(icon2);
-    return handle;
+    return {
+      update: setLabel,
+      dispose: () => handle.dispose()
+    };
   }
 
   // src/panel/button-icon.ts
@@ -3930,10 +4378,7 @@ ${GUEST_UI_LOOK_CSS}`;
   async function ready(read, subscribe) {
     const initial = await read();
     if (initial.state === "ready") return initial;
-    if (initial.state === "error")
-      throw new Error(
-        "Host workspace inspection failed. Inspect worktrees and sessions before trying again."
-      );
+    if (initial.state === "error") throw new Error(strings.workspaceInspectionFailed);
     let off;
     let settled = false;
     let timer;
@@ -3941,13 +4386,13 @@ ${GUEST_UI_LOOK_CSS}`;
       return await new Promise((resolve, reject) => {
         timer = setTimeout(() => {
           settled = true;
-          reject(new Error("Host workspace inspection timed out. No creation was requested."));
+          reject(new Error(strings.workspaceInspectionTimedOut));
         }, 2e4);
         void subscribe((value) => {
           if (value.state === "loading") return;
           settled = true;
           if (value.state === "ready") resolve(value);
-          else reject(new Error("Host workspace inspection failed."));
+          else reject(new Error(strings.workspaceInspectionError));
         }).then((unsubscribe) => {
           off = unsubscribe;
           if (settled) off();
@@ -3979,10 +4424,7 @@ ${GUEST_UI_LOOK_CSS}`;
         ...mappings.filter(({ trees }) => trees.worktrees.some((tree) => tree.directory === directory)).map(({ project }) => project)
       );
     }
-    if (owners.length !== 1)
-      throw new Error(
-        "Cannot identify the originating registered project. No worktree was requested."
-      );
+    if (owners.length !== 1) throw new Error(strings.cannotIdentifyProject);
     return owners[0];
   }
   async function inspectWorktreeDestination(host2, directory, name) {
@@ -3998,7 +4440,7 @@ ${GUEST_UI_LOOK_CSS}`;
       )
     ]);
     if (sessions.coverage.some((item) => item.state !== "ready"))
-      throw new Error("Session inspection is incomplete. Inspect the project before trying again.");
+      throw new Error(strings.sessionInspectionIncomplete);
     const collision = trees.worktrees.find((tree) => tree.name === name || tree.branch === name);
     const session = sessions.sessions.find(
       (session2) => session2.worktree?.name === name || session2.worktree?.branch === name
@@ -4246,7 +4688,7 @@ ${GUEST_UI_LOOK_CSS}`;
     headingActions.className = "heading-actions";
     const newChangeRoot = document.createElement("span");
     const newChange = mountButton(newChangeRoot, {
-      label: "New change",
+      label: strings.newChangeButton,
       variant: "default",
       size: "sm",
       disabled: true,
@@ -4255,15 +4697,15 @@ ${GUEST_UI_LOOK_CSS}`;
     addButtonIcon(newChangeRoot, "create");
     const archiveRoot = document.createElement("span");
     const archive = mountButton(archiveRoot, {
-      label: "Archive all",
+      label: strings.archiveAllButton,
       variant: "secondary",
       size: "sm",
       disabled: true,
       onClick: callbacks.archive
     });
     addButtonIcon(archiveRoot, "archive");
-    archiveRoot.querySelector("button").setAttribute("aria-label", "Archive all");
-    tooltip(archiveRoot.querySelector("button"), "Archive all");
+    archiveRoot.querySelector("button").setAttribute("aria-label", strings.archiveAllButton);
+    tooltip(archiveRoot.querySelector("button"), strings.archiveAllButton);
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
     const tally = document.createElement("span");
@@ -4279,8 +4721,8 @@ ${GUEST_UI_LOOK_CSS}`;
       onClick: callbacks.retry
     });
     addButtonIcon(refreshRoot, "refresh");
-    refreshRoot.querySelector("button").setAttribute("aria-label", "Refresh");
-    tooltip(refreshRoot.querySelector("button"), "Refresh");
+    refreshRoot.querySelector("button").setAttribute("aria-label", strings.refreshLabel);
+    tooltip(refreshRoot.querySelector("button"), strings.refreshLabel);
     const helpRoot = document.createElement("span");
     const help = mountHelpButton(helpRoot, callbacks.help);
     const settingsRoot = document.createElement("span");
@@ -4291,12 +4733,12 @@ ${GUEST_UI_LOOK_CSS}`;
       onClick: () => callbacks.settings?.()
     });
     addButtonIcon(settingsRoot, "settings");
-    settingsRoot.querySelector("button").setAttribute("aria-label", "Settings");
-    tooltip(settingsRoot.querySelector("button"), "Settings");
+    settingsRoot.querySelector("button").setAttribute("aria-label", strings.settingsLabel);
+    tooltip(settingsRoot.querySelector("button"), strings.settingsLabel);
     const controls = [
-      "Collapse all",
-      "Expand all",
-      ...release_features_default.boardFiltering ? ["Filter"] : []
+      strings.collapseAll,
+      strings.expandAll,
+      ...release_features_default.boardFiltering ? [strings.filterLabel] : []
     ].map((label, index) => {
       const target = document.createElement("span");
       const handle = mountButton(target, {
@@ -4311,7 +4753,7 @@ ${GUEST_UI_LOOK_CSS}`;
       target.querySelector("button").setAttribute("aria-label", label);
       tooltip(
         target.querySelector("button"),
-        label === "Filter" ? "Filter (coming in a later change)" : label
+        label === strings.filterLabel ? strings.filterLabel + " (coming in a later change)" : label
       );
       headingActions.append(target);
       return handle;
@@ -4324,8 +4766,8 @@ ${GUEST_UI_LOOK_CSS}`;
     let searchValue = "";
     const search = mountSearchField(searchRoot, {
       value: "",
-      placeholder: "Search changes",
-      label: "Search changes",
+      placeholder: strings.searchChanges,
+      label: strings.searchChanges,
       onChange: (value) => {
         searchValue = value;
         callbacks.search(value);
@@ -4339,10 +4781,10 @@ ${GUEST_UI_LOOK_CSS}`;
     header.append(notices, heading, toolbar);
     const contextNotice = document.createElement("p");
     contextNotice.className = "notice";
-    contextNotice.textContent = "Select an OpenChamber project or worktree to view its OpenSpec changes.";
+    contextNotice.textContent = strings.selectProjectNotice;
     const board = document.createElement("section");
     board.className = "board";
-    const sections = [...stages, { id: "archived", label: "Archived", action: "" }].map((stage) => {
+    const sections = [...stages, { id: "archived", action: "" }].map((stage) => {
       const section = document.createElement("section");
       section.className = "stage";
       const label = document.createElement("h2");
@@ -4381,7 +4823,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const progressLabel = document.createElement("p");
         progressLabel.className = "progress-label oc-sdk-progress-label";
         const progressRoot = document.createElement("div");
-        const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
+        const progress = mountProgress(progressRoot, { value: 0, label: strings.taskCompletion });
         const actionRoot = document.createElement("span");
         actionRoot.className = "card-actions";
         const action = mountPrimaryAction(actionRoot);
@@ -4468,18 +4910,35 @@ ${GUEST_UI_LOOK_CSS}`;
         main.hidden = !visible;
       },
       update(state) {
-        projectName.textContent = state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
+        projectName.textContent = state.directory?.split("/").filter(Boolean).at(-1) ?? strings.noProjectSelected;
         projectRoot.hidden = !state.canCreate;
         currentAvailable = state.available ?? null;
-        newChange.update({ disabled: !state.canCreate });
-        archive.update({ disabled: !state.canArchive, loading: state.archivePending });
+        newChange.update({ label: strings.newChangeButton, disabled: !state.canCreate });
+        archive.update({
+          label: strings.archiveAllButton,
+          disabled: !state.canArchive,
+          loading: state.archivePending
+        });
         if (searchValue !== state.search) {
           searchValue = state.search;
-          search.update({ value: searchValue });
+          search.update({
+            label: strings.searchChanges,
+            placeholder: strings.searchChanges,
+            value: searchValue
+          });
         }
-        tally.textContent = `${state.listedCount} changes \xB7 ${state.completedTasks} of ${state.totalTasks} tasks complete`;
-        refresh.update({ disabled: !state.directory, loading: state.loading });
+        tally.textContent = strings.boardTally(
+          state.listedCount,
+          state.completedTasks,
+          state.totalTasks
+        );
+        refresh.update({
+          label: strings.refreshLabel,
+          disabled: !state.directory,
+          loading: state.loading
+        });
         refreshTime.update(state.refreshedAt);
+        help.update();
         contextNotice.hidden = !!state.directory;
         setupNotice.update(
           state.canSetup ? {
@@ -4511,7 +4970,9 @@ ${GUEST_UI_LOOK_CSS}`;
           const matching = (stage.id === "archived" ? state.archiveError ? [] : state.archived ?? [] : state.cards).filter(
             ({ change }) => (stage.id === "archived" || change.stage === stage.id) && `${change.id} ${change.goal ?? ""} ${change.affectedAreas.join(" ")}`.toLocaleLowerCase().includes(query)
           ).sort((a, b) => a.change.id < b.change.id ? -1 : a.change.id > b.change.id ? 1 : 0);
-          disclosureHandle.update({ label: `${stage.label} ${matching.length}` });
+          disclosureHandle.update({
+            label: `${stage.id === "archived" ? strings.stageArchived : stageLabel(stage.id)} ${matching.length}`
+          });
           const collapsed = query ? matching.length === 0 : state.collapsed?.[stage.id] ?? stage.id === "archived";
           disclosure.setAttribute("aria-expanded", String(!collapsed));
           grid.hidden = collapsed;
@@ -4521,7 +4982,7 @@ ${GUEST_UI_LOOK_CSS}`;
             ))
               child.remove();
           }
-          empty.textContent = state.loading && !state.settled && state.pendingSummaries ? "Loading\u2026" : query ? "No matching changes" : "No changes here";
+          empty.textContent = state.loading && !state.settled && state.pendingSummaries ? strings.loading : query ? strings.noMatchingChanges : strings.noChangesHere;
           const archiveError = stage.id === "archived" ? state.archiveError : null;
           if (!matching.length && !archiveError) {
             if (empty.parentElement !== grid) grid.append(empty);
@@ -7954,7 +8415,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return `<pre><code>${escape(text2)}</code></pre>`;
         },
         html: ({ text: text2 }) => escape(text2),
-        image: ({ text: text2 }) => escape(text2 || "Image"),
+        image: ({ text: text2 }) => escape(text2 || strings.documentImageFallback),
         link({ href, tokens }) {
           const label = this.parser.parseInline(tokens);
           if (!/^https?:\/\//i.test(href) && !href.startsWith("#")) return label;
@@ -8011,7 +8472,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (input.type !== "checkbox") input.remove();
       else {
         input.disabled = true;
-        input.setAttribute("aria-label", input.parentElement?.textContent?.trim() || "Document task");
+        input.setAttribute(
+          "aria-label",
+          input.parentElement?.textContent?.trim() || strings.documentTaskFallback
+        );
       }
     }
     for (const table of fragment.querySelectorAll("table")) {
@@ -8068,7 +8532,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const pre = document.createElement("pre");
             pre.textContent = next.text;
             content.replaceChildren(pre);
-            callbacks.notify?.("error", "Document rendering failed. Original source is shown.");
+            callbacks.notify?.("error", strings.documentRenderingFailed);
           }
           displayed = next.text;
           format = next.format ?? "text";
@@ -8147,7 +8611,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const summary = document.createElement("p");
     summary.className = "content-status";
     const progressRoot = document.createElement("div");
-    const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
+    const progress = mountProgress(progressRoot, { value: 0, label: strings.taskCompletion });
     const list = document.createElement("ol");
     list.className = "task-rows";
     root2.append(summary, progressRoot, list);
@@ -8160,7 +8624,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       update(state, retryable = true, emptyMessage = "") {
         const tasks = state?.value ?? [];
         const completed = tasks.filter((task) => task.done).length;
-        summary.textContent = tasks.length || state?.error || !retryable ? "" : state?.pending ? "Loading tasks\u2026" : emptyMessage || "No tasks tracked yet.";
+        summary.textContent = tasks.length || state?.error || !retryable ? "" : state?.pending ? strings.loadingTasks : emptyMessage || strings.noTasksTracked;
         summary.hidden = !summary.textContent;
         progressRoot.hidden = !tasks.length;
         progress.update({
@@ -8189,7 +8653,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           item.row.classList.toggle("done", task.done);
           item.mark.textContent = task.done ? "\u2713" : "\u25CB";
-          item.mark.setAttribute("aria-label", task.done ? "Complete" : "Pending");
+          item.mark.setAttribute("aria-label", task.done ? strings.complete : strings.pending);
           item.label.textContent = task.description;
           if (list.children[index] !== item.row)
             list.insertBefore(item.row, list.children[index] ?? null);
@@ -8558,16 +9022,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     complete: "success"
   };
   var artifactLabels = {
-    proposal: "Proposal",
-    specs: "Specs",
-    design: "Design",
-    tasks: "Tasks"
+    proposal: () => strings.artefactProposal,
+    specs: () => strings.artefactSpecs,
+    design: () => strings.artefactDesign,
+    tasks: () => strings.artefactTasks
   };
+  var artifactLabel = (id) => artifactLabels[id]?.() ?? id;
   var readiness = {
-    done: "Written",
-    ready: "Ready to write",
-    blocked: "Blocked",
-    skipped: "Skipped"
+    done: () => strings.readinessWritten,
+    ready: () => strings.readinessReady,
+    blocked: () => strings.readinessBlocked,
+    skipped: () => strings.readinessSkipped
   };
   var tabId = (id) => `artifact:${id}`;
   var fallbackId = "tasks:fallback";
@@ -8601,7 +9066,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       onClick: callbacks.copyName
     });
     const copyButton = copyRoot.querySelector("button");
-    copyButton.setAttribute("aria-label", "Copy change name");
+    copyButton.setAttribute("aria-label", strings.copyChangeName);
     tooltip(copyButton, "Copy change name");
     addButtonIcon(copyRoot, "copy");
     nameGroup.append(title, copyRoot);
@@ -8629,7 +9094,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       onClick: callbacks.delete
     });
     const deleteButton = deleteRoot.querySelector("button");
-    deleteButton.setAttribute("aria-label", "Delete change");
+    deleteButton.setAttribute("aria-label", strings.deleteChange);
     tooltip(deleteButton, "Delete change");
     addButtonIcon(deleteRoot, "delete");
     headingActions.append(deleteRoot, refreshRoot);
@@ -8646,7 +9111,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     titleRow.append(stage);
     const tabs = document.createElement("nav");
     tabs.className = "artifact-tabs";
-    tabs.setAttribute("aria-label", "Planning artefacts");
+    tabs.setAttribute("aria-label", strings.planningArtefacts);
     const toolbar = layout.toolbar;
     toolbar.classList.add("detail-toolbar");
     toolbar.append(tabs);
@@ -8728,7 +9193,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         currentOwner = state.archived ? null : taskArtifact(state.change);
         const items = state.change.artifacts.map((item) => ({
           id: tabId(item.id),
-          label: artifactLabels[item.id] ?? item.id,
+          label: artifactLabel(item.id),
           count: item.id === "specs" ? (state.change.documents ?? []).filter((document2) => document2.artifactId === item.id).length : item.id === currentOwner ? state.change.totalTasks : void 0
         }));
         if (!currentOwner && !state.archived)
@@ -8748,7 +9213,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tabs.querySelectorAll("[role=tab]").forEach((tab, index) => {
           const artifact = state.change.artifacts[index];
           if (!artifact) return;
-          const label = `${items[index].label} \xB7 ${readiness[artifact.status]}${items[index].count === void 0 ? "" : ` ${items[index].count}`}`;
+          const label = `${items[index].label} \xB7 ${readiness[artifact.status]()}${items[index].count === void 0 ? "" : ` ${items[index].count}`}`;
           if (tab.getAttribute("aria-label") !== label) tab.setAttribute("aria-label", label);
         });
         panel.setAttribute(
@@ -8762,7 +9227,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const prerequisite = state.change.artifacts.find((item) => item.id === id);
           return prerequisite && prerequisite.status !== "done" && prerequisite.status !== "skipped";
         }) ?? [];
-        const readinessMessage = selected?.status === "ready" ? "Ready to write this artefact. Continue planning in chat." : selected?.status === "blocked" ? unresolved.length ? `Blocked until ${unresolved.join(", ")} is written or skipped.` : "Blocked by planning prerequisites; their details are not available." : selected?.status === "skipped" ? "This artefact was skipped." : "";
+        const readinessMessage = selected?.status === "ready" ? strings.readinessReadyMessage : selected?.status === "blocked" ? unresolved.length ? `Blocked until ${unresolved.join(", ")} is written or skipped.` : strings.readinessBlockedNoDetails : selected?.status === "skipped" ? strings.readinessSkippedMessage : "";
         documents.hidden = !!state.refreshError || !state.archived && state.activeView === "tasks";
         tasks.hidden = !!state.refreshError || !!state.archived || state.activeView !== "tasks";
         if (state.activeView === "tasks" && !state.refreshError)
@@ -8783,7 +9248,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               text: current?.value ?? "",
               format: documentFormat(descriptor.selector),
               hasContent: current?.value !== null && !!current,
-              status: !state.unavailable && !current?.error && current?.value == null ? "Loading document\u2026" : null
+              status: !state.unavailable && !current?.error && current?.value == null ? strings.loadingDocument : null
             };
           }),
           state.selectedArtifact,
@@ -8821,7 +9286,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const heading = document.createElement("h2");
     heading.id = "new-change-title";
     dialog.setAttribute("aria-labelledby", heading.id);
-    heading.textContent = "New change";
+    heading.textContent = strings.newChangeTitle;
     const nameRoot = document.createElement("div");
     const goalRoot = document.createElement("div");
     const fields = document.createElement("div");
@@ -8836,7 +9301,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let generation = 0;
     let disposed = false;
     const nameField = mountTextField(nameRoot, {
-      label: "Change name",
+      label: strings.changeNameLabel,
       value: "",
       placeholder: "add-change-board",
       mono: true,
@@ -8846,9 +9311,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     });
     const goalField = mountTextField(goalRoot, {
-      label: "Goal",
+      label: strings.goalLabel,
       value: "",
-      placeholder: "What should this change make possible?",
+      placeholder: strings.goalPlaceholder,
       multiline: true,
       rows: 4,
       onChange: (value) => {
@@ -8878,13 +9343,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     });
     addButtonIcon(submitRoot, "create");
     const retry = mountButton(retryRoot, {
-      label: "Retry read",
+      label: strings.retryRead,
       variant: "secondary",
       size: "sm",
       onClick: () => void reconcile()
     });
     const inspect = mountButton(inspectRoot, {
-      label: "Inspect change",
+      label: strings.inspectChange,
       variant: "secondary",
       size: "sm",
       onClick: () => {
@@ -8894,7 +9359,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     });
     const forget = mountButton(forgetRoot, {
-      label: "Dismiss attempt",
+      label: strings.dismissAttempt,
       variant: "ghost",
       size: "sm",
       onClick: () => {
@@ -8907,7 +9372,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           discardDraft();
           if (mode === "read-failed") {
             attempt = originalAttempt;
-            messageText = "Creation outcome is unknown. Retry the read before creating again.";
+            messageText = strings.creationUnknownRetry;
           } else mode = "editing";
           dialog.close();
           return;
@@ -8947,16 +9412,34 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const origin = attempt?.scope ?? draftScope;
       const usable = origin ? sameContext(origin) : current !== null;
       const busy = mode === "submitting" || mode === "reconciling";
-      nameField.update({ disabled: busy || mode === "read-failed" || mode === "observed-existing" });
-      goalField.update({ disabled: busy || mode === "read-failed" || mode === "observed-existing" });
-      submit.update({ disabled: mode !== "editing" || !usable, loading: mode === "submitting" });
+      nameField.update({
+        label: strings.changeNameLabel,
+        disabled: busy || mode === "read-failed" || mode === "observed-existing"
+      });
+      goalField.update({
+        label: strings.goalLabel,
+        placeholder: strings.goalPlaceholder,
+        disabled: busy || mode === "read-failed" || mode === "observed-existing"
+      });
+      submit.update({
+        label: strings.create,
+        disabled: mode !== "editing" || !usable,
+        loading: mode === "submitting"
+      });
       retryRoot.hidden = mode !== "read-failed";
-      retry.update({ disabled: mode !== "read-failed", loading: mode === "reconciling" });
+      retry.update({
+        label: strings.retryRead,
+        disabled: mode !== "read-failed",
+        loading: mode === "reconciling"
+      });
       inspectRoot.hidden = mode !== "observed-existing";
-      inspect.update({ disabled: mode !== "observed-existing" || !usable });
+      inspect.update({
+        label: strings.inspectChange,
+        disabled: mode !== "observed-existing" || !usable
+      });
       forgetRoot.hidden = !attempt || busy || mode === "read-failed" && usable;
-      forget.update({ disabled: busy });
-      const contextNotice = origin && !usable ? ` Return to ${origin.directory} (OpenSpec root ${origin.root}) to inspect or submit in the original project.` : "";
+      forget.update({ label: strings.dismissAttempt, disabled: busy });
+      const contextNotice = origin && !usable ? strings.returnToOriginal(origin.directory, origin.root) : "";
       const notice = messageText + contextNotice;
       if (notice !== lastNotice) {
         lastNotice = notice;
@@ -8969,7 +9452,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const original = attempt;
       const currentGeneration = ++generation;
       mode = "reconciling";
-      messageText = "Checking the original project for a matching change\u2026";
+      messageText = strings.checkingMatchingChange;
       paint();
       try {
         const listing = await client.list(
@@ -8980,15 +9463,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (disposed || currentGeneration !== generation) return;
         if (listing.changes.some((entry) => entry.id === original.name)) {
           mode = "observed-existing";
-          messageText = "Creation outcome is unknown. An existing change with this name was found for inspection.";
+          messageText = strings.existingChangeFound;
         } else {
           mode = "editing";
-          messageText = "Creation outcome is unknown. The original project was refreshed; no matching change was found.";
+          messageText = strings.noMatchingChangeFound;
         }
       } catch (caught) {
         if (disposed || currentGeneration !== generation) return;
         mode = "read-failed";
-        messageText = `Creation outcome is unknown. ${caught instanceof Error ? caught.message : "The original project could not be read."} Retry the read before creating again.`;
+        messageText = `Creation outcome is unknown. ${caught instanceof Error ? caught.message : strings.originalProjectUnreadable} Retry the read before creating again.`;
       }
       paint();
     }
@@ -9002,7 +9485,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const submittedName = name.trim();
       const submittedGoal = goal.trim();
       if (!isChangeName(submittedName)) {
-        nameField.update({ error: "Use lowercase letters or digits separated by single hyphens." });
+        nameField.update({ error: strings.invalidChangeName });
         return;
       }
       attempt = { scope: current, name: submittedName, goal: submittedGoal };
@@ -9015,7 +9498,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         await client.create(original.scope, original.name, original.goal);
         if (disposed || currentGeneration !== generation) return;
         mode = "confirmed-success";
-        messageText = "Change created.";
+        messageText = strings.changeCreated;
         paint();
         if (sameContext(original.scope)) callbacks.created(original.scope);
         if (dialog.open) dialog.close();
@@ -9109,7 +9592,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     });
     const retry = mountButton(retryRoot, {
-      label: "Retry read",
+      label: strings.retryRead,
       variant: "secondary",
       size: "sm",
       onClick: () => {
@@ -9138,9 +9621,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       deleteRoot.hidden = mode !== "confirming" && mode !== "deleting";
       cancel.update({
         disabled: mode === "deleting" || mode === "reconciling" || mode === "unresolved",
-        label: mode === "present" ? "Close" : "Cancel"
+        label: mode === "present" ? strings.close : strings.cancel
       });
-      confirm.update({ disabled: mode !== "confirming", loading: mode === "deleting" });
+      retry.update({ label: strings.retryRead });
+      confirm.update({
+        label: strings.delete,
+        disabled: mode !== "confirming",
+        loading: mode === "deleting"
+      });
     }
     dialog.addEventListener("cancel", (event) => {
       if (mode === "deleting" || mode === "reconciling" || mode === "unresolved")
@@ -9172,14 +9660,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           callbacks.removed(attempt);
         } else {
           mode = "present";
-          message = "Removal was not confirmed. The change is still listed. Close and confirm again before another attempt.";
+          message = strings.removalNotConfirmed;
           display();
         }
       } catch {
         if (disposed || !matches(attempt) || target !== attempt) return;
         unresolved.add(key(attempt));
         mode = "unresolved";
-        message = "Deletion outcome is unresolved. Retry the read of the original project before another attempt.";
+        message = strings.deletionUnresolved;
         display();
       }
     }
@@ -9212,7 +9700,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         mode = unresolved.has(key(attempt)) ? "unresolved" : "confirming";
         heading.textContent = `Delete ${attempt.name}?`;
         description.textContent = `Permanently remove the planning folder for ${attempt.name}? This does not undo implementation or delete main specifications.`;
-        message = mode === "unresolved" ? "Deletion outcome is unresolved. Retry the read of the original project before another attempt." : "";
+        message = mode === "unresolved" ? strings.deletionUnresolved : "";
         display();
         dialog.showModal();
         cancelRoot.querySelector("button")?.focus();
@@ -9241,11 +9729,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const dialog = document.createElement("dialog");
     const heading = document.createElement("h2");
     heading.id = "archive-all-title";
-    heading.textContent = "Archive all completed changes?";
+    heading.textContent = strings.archiveAllTitle;
     dialog.setAttribute("aria-labelledby", heading.id);
     const description = document.createElement("p");
     description.id = "archive-all-description";
-    description.textContent = "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use Refresh to see updates.";
+    description.textContent = strings.archiveAllDescription;
     dialog.setAttribute("aria-describedby", description.id);
     const actions2 = document.createElement("div");
     actions2.className = "archive-actions";
@@ -9260,13 +9748,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       opener = null;
     }
     const cancel = mountButton(cancelRoot, {
-      label: "Cancel",
+      label: strings.cancel,
       variant: "secondary",
       size: "sm",
       onClick: close
     });
     const start = mountButton(startRoot, {
-      label: "Start archiving",
+      label: strings.startArchiving,
       size: "sm",
       onClick: () => {
         if (!origin || origin !== callbacks.current() || !callbacks.canStart()) return;
@@ -9291,7 +9779,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       },
       update() {
         if (dialog.open && origin !== callbacks.current()) close();
-        start.update({ disabled: !callbacks.canStart() });
+        heading.textContent = strings.archiveAllTitle;
+        description.textContent = strings.archiveAllDescription;
+        cancel.update({ label: strings.cancel });
+        start.update({ label: strings.startArchiving, disabled: !callbacks.canStart() });
       },
       dispose() {
         cancel.dispose();
@@ -9370,20 +9861,23 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
   }
 
   // package.json
-  var openchamber = {
+  var aiworker = {
     apiVersion: 1,
     engines: {
-      openchamber: ">=2.7.3"
+      aiworker: ">=2.8.0"
     },
     contributes: {
       panel: {
         id: "openspec-board",
-        name: "OpenSpec",
+        name: "\u89C4\u683C\u53D8\u66F4\u770B\u677F",
         icon: "assets/openspec-logo.svg",
         entry: "panel/index.html",
         mobile: true
       },
-      page: true,
+      page: {
+        entry: "panel/index.html",
+        title: "\u89C4\u683C\u53D8\u66F4\u770B\u677F"
+      },
       capabilities: [
         "prompt",
         "sessions",
@@ -9423,13 +9917,13 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
       test: "npm run build:panel && npm run build:status && npm run build:service && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
       clean: `node -e "for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })"`
     },
-    openchamber,
+    aiworker,
     dependencies: {
-      "@openchamber/sdk": "2.7.3",
       "cross-spawn": "^7.1.0",
       dompurify: "^3.4.16",
       marked: "^18.0.14",
-      yaml: "^2.8.2"
+      yaml: "^2.8.2",
+      "@aiworker/sdk": "2.8.1"
     },
     devDependencies: {
       "@eslint/js": "^10.0.1",
@@ -9445,7 +9939,7 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
   };
 
   // src/panel/panel-id.ts
-  var PANEL_ID = openchamber.contributes.panel.id;
+  var PANEL_ID = aiworker.contributes.panel.id;
 
   // src/panel/prompts.ts
   function changeItem(scope, change) {
@@ -10728,7 +11222,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const retainedSearch = search;
       invalidate();
       search = retainedSearch;
-      errorMessage = "Planning target changed. Refresh to establish the new scope.";
+      errorMessage = strings.planningTargetChanged;
       notify("error", errorMessage);
       render();
     }
@@ -10803,7 +11297,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
           if (pendingInspection?.scope === current && pendingInspection.epoch === epoch && operation >= pendingInspection.minOperation && !listed.has(pendingInspection.name)) {
             pendingInspection = null;
-            errorMessage = "The observed change is no longer available for inspection.";
+            errorMessage = strings.changeNotAvailableInspect;
             notify("error", errorMessage);
           }
           for (const change of changes)
@@ -10877,7 +11371,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
                 ...failures.filter((item) => item.id !== entry.id),
                 {
                   id: entry.id,
-                  error: caught instanceof Error ? caught.message : "Change could not be read."
+                  error: caught instanceof ServiceRequestError ? serviceErrorText(caught.code, caught.message) : caught instanceof Error ? caught.message : strings.changeCouldNotRead
                 }
               ];
               if (changes.some((item) => item.id === entry.id)) staleIds.add(entry.id);
@@ -10909,7 +11403,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
           pendingSummaries = 0;
           staleIds = new Set(changes.map((change) => change.id));
-          errorMessage = caught instanceof Error ? caught.message : "The board could not be loaded.";
+          errorMessage = caught instanceof ServiceRequestError ? serviceErrorText(caught.code, caught.message) : caught instanceof Error ? caught.message : strings.boardCouldNotLoad;
           canSetup = caught instanceof ServiceRequestError && caught.code === "NO_OPENSPEC_ROOT" && caught.openspec === "absent";
           if (canSetup) {
             invalidate();
@@ -11053,12 +11547,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
         if (!currentSession()) return;
         await host2.attach(changeItem(captured, change.id));
         if (!currentSession()) return;
-        await notify("success", "Workflow prompt prepared in the open composer.");
+        await notify("success", strings.promptPrepared);
       } catch (caught) {
         if (!currentSession()) return;
         await notify(
           "error",
-          caught instanceof HostRequestError ? caught.message : "The workflow prompt could not be prepared."
+          caught instanceof HostRequestError ? caught.message : strings.promptFailed
         );
       }
     }
@@ -11126,7 +11620,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         const refused = !knownSession && caught instanceof HostRequestError && ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY"].includes(caught.code);
         await notify(
           "error",
-          knownSession ? `${workflow} session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : refused ? `${workflow} launch refused: ${caught.message}` : dispatched ? `${workflow} launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
+          knownSession ? `${workflow} session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : refused ? `${workflow} launch refused: ${caught.message}` : dispatched ? `${workflow} launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : strings.worktreeInspectionFailed
         );
       } finally {
         worktreePending.delete(key);
@@ -11148,13 +11642,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
       }
       try {
         await host2.compose({ text: projectPrompt(action), mode: "replace" });
-        if (current()) await notify("success", "Workflow prompt prepared in the open composer.");
+        if (current()) await notify("success", strings.promptPrepared);
       } catch (caught) {
         if (current())
-          await notify(
-            "error",
-            caught instanceof Error ? caught.message : "The workflow prompt could not be prepared."
-          );
+          await notify("error", caught instanceof Error ? caught.message : strings.promptFailed);
       }
     }
     function applyContentError(state, captured, change) {
@@ -11411,7 +11902,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       } catch (caught) {
         await notify(
           "error",
-          caught instanceof HostRequestError ? caught.message : "Cannot open quickstart"
+          caught instanceof HostRequestError ? caught.message : strings.cannotOpenQuickstart
         );
       }
     }
@@ -11431,10 +11922,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
         const result = await host2.startSession({
           providerId: PANEL_ID,
           id: "archive-all",
-          title: "Archive completed OpenSpec changes",
+          title: strings.archiveSessionTitle,
           url: "https://openspec.dev/docs/quickstart",
           navigation: "preserve",
-          text: archiveAllPrompt
+          text: isChinese() ? strings.archiveAllPrompt : archiveAllPrompt
         });
         if (!current()) return;
         if (result.sessionId && result.sent === "sent") {
@@ -11443,10 +11934,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
             result.linked !== false ? `Archive prompt submitted in session ${result.sessionId}. Use refresh to see updates.` : `Archive prompt submitted in session ${result.sessionId}, but its workflow reference could not be saved.`
           );
         } else {
-          const reason = result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
+          const reason = result.sent === "no-model" ? strings.archiveNoModel : `Submission ${result.sent}.`;
           await notify(
             "error",
-            result.sessionId ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}` : "The archive session could not be created. Inspect sessions before starting again."
+            result.sessionId ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}` : strings.archiveSessionFailed
           );
         }
       } catch (caught) {
@@ -11456,7 +11947,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
         await notify(
           "error",
-          knownRefusal ? `Archive launch failed: ${caught.message}` : "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically."
+          knownRefusal ? `Archive launch failed: ${caught.message}` : strings.archiveUncertain
         );
       } finally {
         archivePending = false;
@@ -11498,7 +11989,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const detailRoot = document.createElement("div");
     appRoot.append(detailRoot);
     function focusBoard() {
-      const selector = touch ? ".heading h1 button" : 'input[aria-label="Search changes"]';
+      const selector = touch ? ".heading h1 button" : ".board-search input";
       appRoot.querySelector(selector)?.focus();
     }
     const deleteView = mountDeleteDialog(appRoot, client, {
@@ -11536,11 +12027,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
           } catch (caught) {
             await notify(
               "error",
-              caught instanceof HostRequestError ? caught.message : "Could not copy change name"
+              caught instanceof HostRequestError ? caught.message : strings.couldNotCopyName
             );
             return;
           }
-          await notify("success", "Change name copied");
+          await notify("success", strings.changeNameCopied);
         })().catch(() => {
         });
       },
@@ -11548,7 +12039,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         void host2.openUrl(url).catch(async (caught) => {
           await notify(
             "error",
-            caught instanceof HostRequestError ? caught.message : "Cannot open document link"
+            caught instanceof HostRequestError ? caught.message : strings.cannotOpenLink
           );
         }).catch(() => {
         });
@@ -11990,6 +12481,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
   var host = connectHost();
   var device = mountDevice();
   var offTheme = host.onReady((ready2) => {
+    setLocale(ready2.locale);
     applyHostReady(ready2, document.documentElement);
     device.update(ready2.device, ready2.surface);
     document.documentElement.classList.add("oc-themed");

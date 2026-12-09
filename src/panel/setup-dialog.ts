@@ -1,4 +1,4 @@
-import { mountButton } from "@openchamber/sdk/ui";
+import { mountButton } from "@aiworker/sdk/ui";
 import { ServiceRequestError, type Client } from "./client.js";
 import type { Notify } from "./presentation.js";
 

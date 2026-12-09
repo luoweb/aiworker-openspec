@@ -1,5 +1,5 @@
-import type { GuestSessionsSnapshot, HostClient } from "@openchamber/sdk";
-import { mountProgress } from "@openchamber/sdk/ui";
+import type { GuestSessionsSnapshot, HostClient } from "@aiworker/sdk";
+import { mountProgress } from "@aiworker/sdk/ui";
 import {
   createClient,
   ServiceRequestError,

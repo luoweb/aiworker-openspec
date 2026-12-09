@@ -1,4 +1,4 @@
-import type { GuestSessionsSnapshot } from "@openchamber/sdk";
+import type { GuestSessionsSnapshot } from "@aiworker/sdk";
 import type { BoardScope } from "./client.js";
 
 export function contextKey(scope: BoardScope): string {

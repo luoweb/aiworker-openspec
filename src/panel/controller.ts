@@ -1,4 +1,5 @@
-import { HostRequestError, type HostClient, type GuestItem } from "@openchamber/sdk";
+import { isChinese, serviceErrorText, strings } from "./i18n.js";
+import { HostRequestError, type HostClient, type GuestItem } from "@aiworker/sdk";
 import { deriveChange, type DerivedChange } from "../model.js";
 import {
   documentKey,
@@ -190,7 +191,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     const retainedSearch = search;
     invalidate();
     search = retainedSearch;
-    errorMessage = "Planning target changed. Refresh to establish the new scope.";
+    errorMessage = strings.planningTargetChanged;
     notify("error", errorMessage);
     render();
   }
@@ -280,7 +281,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           !listed.has(pendingInspection.name)
         ) {
           pendingInspection = null;
-          errorMessage = "The observed change is no longer available for inspection.";
+          errorMessage = strings.changeNotAvailableInspect;
           notify("error", errorMessage);
         }
         for (const change of changes)
@@ -364,7 +365,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
               ...failures.filter((item) => item.id !== entry.id),
               {
                 id: entry.id,
-                error: caught instanceof Error ? caught.message : "Change could not be read.",
+                error:
+                  caught instanceof ServiceRequestError
+                    ? serviceErrorText(caught.code, caught.message)
+                    : caught instanceof Error
+                      ? caught.message
+                      : strings.changeCouldNotRead,
               },
             ];
             if (changes.some((item) => item.id === entry.id)) staleIds.add(entry.id);
@@ -400,7 +406,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         }
         pendingSummaries = 0;
         staleIds = new Set(changes.map((change) => change.id));
-        errorMessage = caught instanceof Error ? caught.message : "The board could not be loaded.";
+        errorMessage =
+          caught instanceof ServiceRequestError
+            ? serviceErrorText(caught.code, caught.message)
+            : caught instanceof Error
+              ? caught.message
+              : strings.boardCouldNotLoad;
         canSetup =
           caught instanceof ServiceRequestError &&
           caught.code === "NO_OPENSPEC_ROOT" &&
@@ -587,14 +598,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       if (!currentSession()) return;
       await host.attach(changeItem(captured, change.id));
       if (!currentSession()) return;
-      await notify("success", "Workflow prompt prepared in the open composer.");
+      await notify("success", strings.promptPrepared);
     } catch (caught) {
       if (!currentSession()) return;
       await notify(
         "error",
-        caught instanceof HostRequestError
-          ? caught.message
-          : "The workflow prompt could not be prepared.",
+        caught instanceof HostRequestError ? caught.message : strings.promptFailed,
       );
     }
   }
@@ -719,7 +728,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
               ? `${workflow} launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}`
               : caught instanceof Error
                 ? caught.message
-                : "Worktree inspection failed. No creation was requested.",
+                : strings.worktreeInspectionFailed,
       );
     } finally {
       worktreePending.delete(key);
@@ -757,13 +766,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     }
     try {
       await host.compose({ text: projectPrompt(action), mode: "replace" });
-      if (current()) await notify("success", "Workflow prompt prepared in the open composer.");
+      if (current()) await notify("success", strings.promptPrepared);
     } catch (caught) {
       if (current())
-        await notify(
-          "error",
-          caught instanceof Error ? caught.message : "The workflow prompt could not be prepared.",
-        );
+        await notify("error", caught instanceof Error ? caught.message : strings.promptFailed);
     }
   }
 
@@ -1108,7 +1114,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     } catch (caught) {
       await notify(
         "error",
-        caught instanceof HostRequestError ? caught.message : "Cannot open quickstart",
+        caught instanceof HostRequestError ? caught.message : strings.cannotOpenQuickstart,
       );
     }
   }
@@ -1137,10 +1143,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       const result = await host.startSession({
         providerId: PANEL_ID,
         id: "archive-all",
-        title: "Archive completed OpenSpec changes",
+        title: strings.archiveSessionTitle,
         url: "https://openspec.dev/docs/quickstart",
         navigation: "preserve",
-        text: archiveAllPrompt,
+        text: isChinese() ? strings.archiveAllPrompt : archiveAllPrompt,
       });
       if (!current()) return;
       if (result.sessionId && result.sent === "sent") {
@@ -1152,12 +1158,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         );
       } else {
         const reason =
-          result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
+          result.sent === "no-model" ? strings.archiveNoModel : `Submission ${result.sent}.`;
         await notify(
           "error",
           result.sessionId
             ? `Session ${result.sessionId} exists, but the archive prompt was not submitted successfully. ${reason} Inspect this session before starting again.${result.linked === false ? " Its workflow reference was not saved." : ""}`
-            : "The archive session could not be created. Inspect sessions before starting again.",
+            : strings.archiveSessionFailed,
         );
       }
     } catch (caught) {
@@ -1169,9 +1175,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         );
       await notify(
         "error",
-        knownRefusal
-          ? `Archive launch failed: ${caught.message}`
-          : "Archive launch outcome is uncertain. A session or submitted prompt may already exist. Inspect sessions before starting again; this launch will not be retried automatically.",
+        knownRefusal ? `Archive launch failed: ${caught.message}` : strings.archiveUncertain,
       );
     } finally {
       archivePending = false;
@@ -1214,7 +1218,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   const detailRoot = document.createElement("div");
   appRoot.append(detailRoot);
   function focusBoard() {
-    const selector = touch ? ".heading h1 button" : 'input[aria-label="Search changes"]';
+    const selector = touch ? ".heading h1 button" : ".board-search input";
     appRoot.querySelector<HTMLElement>(selector)?.focus();
   }
   const deleteView = mountDeleteDialog(appRoot, client, {
@@ -1255,11 +1259,11 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         } catch (caught) {
           await notify(
             "error",
-            caught instanceof HostRequestError ? caught.message : "Could not copy change name",
+            caught instanceof HostRequestError ? caught.message : strings.couldNotCopyName,
           );
           return;
         }
-        await notify("success", "Change name copied");
+        await notify("success", strings.changeNameCopied);
       })().catch(() => {});
     },
     openUrl: (url) => {
@@ -1268,7 +1272,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         .catch(async (caught: unknown) => {
           await notify(
             "error",
-            caught instanceof HostRequestError ? caught.message : "Cannot open document link",
+            caught instanceof HostRequestError ? caught.message : strings.cannotOpenLink,
           );
         })
         .catch(() => {});

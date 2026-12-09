@@ -181,7 +181,7 @@ function hostHtml(status = false) {
     window.__sessions = value => {
       sessions = value; localStorage.setItem("fixture-sessions", JSON.stringify(value));
       for (const [subscriptionId, source] of subscriptions) source.postMessage({
-        channel: "openchamber.sdk", v: 1, type: "workspace",
+        channel: "aiworker.sdk", v: 1, type: "workspace",
         payload: { subscriptionId, snapshot: { kind: "sessions", state: "ready", projectId: "origin-project", coverage: [{directory: ready.directory, state: coverageState}], sessions } },
       }, "*");
     };
@@ -215,11 +215,11 @@ function hostHtml(status = false) {
     window.__coverage = value => { coverageState = value; __sessions(sessions); };
     window.__hasSpecsDelta = value => { hasSpecsDelta = value; };
     window.__serviceEvent = (topic, data) => {
-      for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+      for (const guest of guests) guest.postMessage({ channel: "aiworker.sdk", v: 1,
         type: "service-event", payload: { topic, data } }, "*");
     };
     window.__lifecycle = (phase, sessionId = ready.session?.id) => {
-      for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+      for (const guest of guests) guest.postMessage({ channel: "aiworker.sdk", v: 1,
         type: "session-lifecycle", payload: { phase, sessionId } }, "*");
     };
     window.__mountBoard = () => {
@@ -307,7 +307,7 @@ function hostHtml(status = false) {
     window.__holdStart = () => { holdStart = true; };
     window.__releaseStart = () => { holdStart = false; pendingStarts.splice(0).forEach((finish) => finish()); };
     window.__surface = (surface) => { ready.surface = surface;
-      for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload: ready }, "*"); };
+      for (const guest of guests) guest.postMessage({ channel: "aiworker.sdk", v: 1, type: "ready", payload: ready }, "*"); };
     const pendingCompose = [];
     const pending = [];
     window.__requests = [];
@@ -320,7 +320,7 @@ function hostHtml(status = false) {
     window.__remove = (id) => { const index = changes.findIndex((item) => item.id === id); changes.splice(index, 1); };
     window.__recreate = (id) => { changes.push({ id, goal: "Recreated goal", completedTasks: 0, totalTasks: 0 }); };
     window.__addSameStage = () => { changes.push({ id: "alpha-change", goal: "Another goal", completedTasks: 1, totalTasks: 2 }); };
-     window.__theme = (mode) => { ready.theme = ${themes}[mode]; for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+     window.__theme = (mode) => { ready.theme = ${themes}[mode]; for (const guest of guests) guest.postMessage({ channel: "aiworker.sdk", v: 1,
        type: "ready", payload: { ...ready } }, "*"); };
     window.__failSummary = () => { failSummary = true; };
     window.__failDocument = () => { failDocument = true; };
@@ -352,7 +352,7 @@ function hostHtml(status = false) {
     window.__proposalStatus = (status) => { artifacts[0].status = status; };
     window.__draft = () => draft;
     window.__session = (id) => { ready.session = id ? { id } : null;
-      for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+      for (const guest of guests) guest.postMessage({ channel: "aiworker.sdk", v: 1,
         type: "session", payload: { session: ready.session } }, "*"); };
     window.__holdCompose = () => { holdCompose = true; };
     window.__releaseCompose = () => { holdCompose = false; pendingCompose.splice(0).forEach((finish) => finish()); };
@@ -365,11 +365,11 @@ function hostHtml(status = false) {
     window.__holdSummaries = () => { holdSummaries = true; };
     window.__holdFiles = () => { holdFiles = true; };
     window.__releaseFile = () => { const finish = pending.shift(); finish?.(); };
-    window.__directory = (next) => { ready.directory = next; for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+    window.__directory = (next) => { ready.directory = next; for (const guest of guests) guest.postMessage({ channel: "aiworker.sdk", v: 1,
       type: "directory", payload: { directory: next } }, "*"); };
     window.__root = (next) => { currentRoot = next; };
     window.__planning = next => { currentPlanning = next; };
-    window.__item = item => { ready.item = item; for (const guest of guests) guest.postMessage({channel:"openchamber.sdk",v:1,type:"item",payload:{item}}, "*"); };
+    window.__item = item => { ready.item = item; for (const guest of guests) guest.postMessage({channel:"aiworker.sdk",v:1,type:"item",payload:{item}}, "*"); };
     window.__retainedItem = item => { ready.item = item; };
     const ready = { directory, theme, locale: "en-AU", session: { id: "fixture-session" },
       surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
@@ -388,7 +388,7 @@ function hostHtml(status = false) {
     window.__fontSize = value => { ready.theme.tokens.fontSize = value; __surface(ready.surface); };
     addEventListener("message", (event) => {
       const message = event.data;
-        if (!message || message.channel !== "openchamber.sdk" || message.v !== 1) return;
+        if (!message || message.channel !== "aiworker.sdk" || message.v !== 1) return;
         const source = event.source;
         if (!source) {
           const owner = message.type === "workspace-unsubscribe" && subscriptions.get(message.payload.subscriptionId);
@@ -400,11 +400,11 @@ function hostHtml(status = false) {
           throw new Error("SDK fixture message has no source: " + message.type);
         }
         const reply = (payload) => { if (message.type === "service-request") __completed.push(message.payload.path);
-          source.postMessage({ channel: "openchamber.sdk", v: 1,
+          source.postMessage({ channel: "aiworker.sdk", v: 1,
            type: "result", id: message.id, ok: true, payload }, "*"); };
       if (message.type === "hello") {
         guests.add(source);
-        const show = () => source.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload:
+        const show = () => source.postMessage({ channel: "aiworker.sdk", v: 1, type: "ready", payload:
           { ...ready, surface: source === document.querySelector("#board")?.contentWindow ? "panel" : ready.surface } }, "*");
         if (location.search.includes("hold-ready")) window.__releaseReady = show;
         else show();
@@ -641,7 +641,7 @@ function hostHtml(status = false) {
         window.__requests.push({ path: "compose", body: message.payload });
         const finish = () => {
           if (failCompose) { failCompose = false;
-            source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result",
+            source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result",
               id: message.id, ok: false, code: "HOST_REJECTED", error: "Composer unavailable" }, "*"); }
           else { draft = message.payload.mode === "replace" ? message.payload.text : draft + message.payload.text; reply(); }
         };
@@ -651,7 +651,7 @@ function hostHtml(status = false) {
       if (message.type === "start-session") {
         window.__requests.push({ path: "start-session", body: message.payload, directory: ready.directory });
         const finish = () => startError
-          ? source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id,
+          ? source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id,
               ok: false, code: startError, error: "Launch refused" }, "*")
           : reply(startResult);
         if (holdStart) pendingStarts.push(finish); else finish();
@@ -683,7 +683,7 @@ function hostHtml(status = false) {
       if (message.type === "storage") {
         window.__requests.push({ path: "storage", body: message.payload });
         if (storageFailure || (deviceFailure && message.payload.scope === "device")) {
-          source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: false, code: "HOST_REJECTED", error: "Storage unavailable" }, "*"); return;
+          source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id, ok: false, code: "HOST_REJECTED", error: "Storage unavailable" }, "*"); return;
         }
         const { op, key, value, scope } = message.payload;
         const values = scope === "device" ? deviceStored : stored;
@@ -693,7 +693,7 @@ function hostHtml(status = false) {
         }
         if (key === "settings:tooltips" && op === "set" && holdTooltipFailure) {
           holdTooltipFailure = false;
-          pendingTooltipFailures.push(() => { window.__tooltipFailureReleased = true; source.postMessage({channel:"openchamber.sdk",v:1,type:"result",id:message.id,ok:false,code:"HOST_REJECTED",error:"Old tooltip write failed"}, "*"); }); return;
+          pendingTooltipFailures.push(() => { window.__tooltipFailureReleased = true; source.postMessage({channel:"aiworker.sdk",v:1,type:"result",id:message.id,ok:false,code:"HOST_REJECTED",error:"Old tooltip write failed"}, "*"); }); return;
         }
         const finish = () => {
           if (op === "set") { values[key] = value; localStorage.setItem(scope === "device" ? "device-storage" : "extension-storage", JSON.stringify(values)); }
@@ -711,7 +711,7 @@ function hostHtml(status = false) {
       }
       if (message.type === "open-surface") {
         window.__requests.push({ path: "open-surface", body: message.payload });
-        if (openerFailure) source.postMessage({ channel: "openchamber.sdk", v: 1,
+        if (openerFailure) source.postMessage({ channel: "aiworker.sdk", v: 1,
           type: "result", id: message.id, ok: false, code: "UNSUPPORTED", error: "Cannot open board" }, "*");
         else {
           if (statusMode) __mountBoard();
@@ -735,7 +735,7 @@ function hostHtml(status = false) {
         window.__requests.push({ path: "generate", body: message.payload });
         const finish = () => {
           window.__finishedGenerations++;
-          if (generationError) source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: false, code: generationError, error: "No Small Model" }, "*");
+          if (generationError) source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id, ok: false, code: generationError, error: "No Small Model" }, "*");
           else reply({ text: generated });
         };
         if (holdGeneration) pendingGeneration.push(finish); else finish(); return;
@@ -746,7 +746,7 @@ function hostHtml(status = false) {
       if (message.type === "open-url") {
         window.__requests.push({ path: "open-url", body: message.payload });
         if (failOpenUrl) { failOpenUrl = false;
-          source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result",
+          source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result",
             id: message.id, ok: false, code: "HOST_REJECTED", error: "Cannot open quickstart" }, "*"); }
         else reply();
         return;
@@ -754,7 +754,7 @@ function hostHtml(status = false) {
       if (message.type === "prompt" || message.type === "toast") {
         window.__requests.push({ path: message.type, body: message.payload });
         if (message.type === "toast" && failToast) { failToast = false;
-          source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id,
+          source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id,
             ok: false, code: "HOST_REJECTED", error: "Toast unavailable" }, "*"); return; }
         reply(message.type === "prompt" ? { sent: "skipped" } : undefined);
       }
@@ -762,7 +762,7 @@ function hostHtml(status = false) {
         window.__requests.push({ path: message.type, body: message.payload });
         const finish = () => {
           if (failClipboard) { failClipboard = false;
-            source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id,
+            source.postMessage({ channel: "aiworker.sdk", v: 1, type: "result", id: message.id,
               ok: false, code: "HOST_REJECTED", error: "Clipboard unavailable" }, "*"); }
           else reply();
         };
@@ -1732,8 +1732,8 @@ const manifestPath = fileURLToPath(new URL("../package.json", import.meta.url));
 
 test("a build under another manifest panel id references only that id", async () => {
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const releaseId = manifest.openchamber.contributes.panel.id;
-  manifest.openchamber.contributes.panel.id = "side-by-side-copy";
+  const releaseId = manifest.aiworker.contributes.panel.id;
+  manifest.aiworker.contributes.panel.id = "side-by-side-copy";
   const alternateManifest = {
     name: "alternate-manifest",
     setup(build) {
@@ -4111,7 +4111,7 @@ for (const surface of ["card", "detail"])
             window.__sessionDelivered = new Promise((resolve) => {
               const delivered = (event) => {
                 if (
-                  event.data?.channel === "openchamber.sdk" &&
+                  event.data?.channel === "aiworker.sdk" &&
                   event.data.type === "session" &&
                   event.data.payload.session?.id === "replacement"
                 ) {
@@ -8350,7 +8350,10 @@ test("whole batch failures retain stale cards and retry; changed roots reload", 
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     for (const [reply, text] of [
-      ["error", "Batch read failed"],
+      [
+        "error",
+        "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+      ],
       ["malformed", "The local OpenSpec service returned invalid data."],
     ]) {
       await page.evaluate((reply) => __batchReply(reply), reply);
@@ -9236,7 +9239,7 @@ test("panel harness rejects null-source SDK messages for unknown or live subscri
             new MessageEvent("message", {
               source: null,
               data: {
-                channel: "openchamber.sdk",
+                channel: "aiworker.sdk",
                 v: 1,
                 type: "workspace-unsubscribe",
                 payload: {
@@ -10765,7 +10768,7 @@ test("circled quickstart help is available only on the board", async () => {
       __requests.some((r) => r.path === "toast" && r.body.message === "Cannot open quickstart"),
     );
     await page.evaluate(() => __directory(null));
-    await panel.getByText("Select an OpenChamber project or worktree", { exact: false }).waitFor();
+    await panel.getByText("Select an AiWorker project or worktree", { exact: false }).waitFor();
     await help.click();
     await page.waitForFunction(() => __requests.filter((r) => r.path === "open-url").length === 4);
     await page.evaluate(() => {
@@ -10773,7 +10776,13 @@ test("circled quickstart help is available only on the board", async () => {
       __directory("/tmp/fixture-project");
     });
     await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
+      __requests.some(
+        (r) =>
+          r.path === "toast" &&
+          r.body.message.includes(
+            "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+          ),
+      ),
     );
     await help.focus();
     await page.keyboard.press("Enter");
@@ -11060,7 +11069,11 @@ test("confirmed deletion invalidates old actions while its next listing is held 
       } else
         await page.waitForFunction(() =>
           __requests.some(
-            (r) => r.path === "toast" && r.body.message.includes("Cannot check listing"),
+            (r) =>
+              r.path === "toast" &&
+              r.body.message.includes(
+                "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+              ),
           ),
         );
       assert.equal(await panel.getByRole("button", { name: "first-change" }).count(), 0);
@@ -11629,7 +11642,13 @@ test("refresh button reports context loading and returns to idle after failure",
     await page.evaluate(() => __failNextListing());
     await refresh.click();
     await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
+      __requests.some(
+        (r) =>
+          r.path === "toast" &&
+          r.body.message.includes(
+            "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+          ),
+      ),
     );
     assert.equal(await refresh.isEnabled(), true);
     assert.equal(await refresh.locator("svg:visible").count(), 1);
@@ -12178,11 +12197,23 @@ test("detail refresh reports listing failures and retries in place", async () =>
     await page.evaluate(() => __failNextListing());
     await panel.locator(".detail").getByRole("button", { name: "Refresh", exact: true }).click();
     await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
+      __requests.some(
+        (r) =>
+          r.path === "toast" &&
+          r.body.message.includes(
+            "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+          ),
+      ),
     );
     await panel.locator(".detail").getByRole("button", { name: "Refresh", exact: true }).click();
     await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
+      __requests.some(
+        (r) =>
+          r.path === "toast" &&
+          r.body.message.includes(
+            "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+          ),
+      ),
     );
     await panel.getByRole("heading", { name: "first-change" }).waitFor();
     await page.close();
@@ -13815,7 +13846,9 @@ test("setup confirms, reconciles an unknown outcome once and accepts synced core
     });
     await page.waitForFunction(() =>
       __requests.some(
-        (r) => r.path === "toast" && r.body.message.includes("No usable OpenSpec root"),
+        (r) =>
+          r.path === "toast" &&
+          r.body.message.includes("This directory does not resolve to an OpenSpec project."),
       ),
     );
     assert.equal(
@@ -15135,7 +15168,13 @@ test("native operational toasts leave no local error shell and recover through R
     await page.evaluate(() => __failNextListing());
     await panel.getByRole("button", { name: "Refresh" }).click();
     await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
+      __requests.some(
+        (r) =>
+          r.path === "toast" &&
+          r.body.message.includes(
+            "The OpenSpec CLI is unavailable. Install the openspec CLI on the server, then retry.",
+          ),
+      ),
     );
     assert.equal(await panel.getByRole("alert").count(), 0);
     await panel.getByRole("button", { name: "Refresh" }).click();
@@ -15281,7 +15320,7 @@ test(
           window.__reviewSnapshots = 0;
           addEventListener("message", (event) => {
             const request = event.data;
-            if (request?.channel !== "openchamber.sdk") return;
+            if (request?.channel !== "aiworker.sdk") return;
             if (request.type === "workspace-subscribe") window.__reviewSubscriptions++;
             const snapshot =
               request.type === "workspace-read" && request.payload.kind === "sessions";
@@ -15295,7 +15334,7 @@ test(
             event.stopImmediatePropagation();
             event.source.postMessage(
               {
-                channel: "openchamber.sdk",
+                channel: "aiworker.sdk",
                 v: 1,
                 type: "result",
                 id: request.id,

@@ -1,5 +1,5 @@
-import type { GuestSessionRecord, HostClient } from "@openchamber/sdk";
-import { mountButton } from "@openchamber/sdk/ui";
+import type { GuestSessionRecord, HostClient } from "@aiworker/sdk";
+import { mountButton } from "@aiworker/sdk/ui";
 import type { Scope } from "./client.js";
 import { inspectChatDestination } from "./worktree.js";
 import { tooltip } from "./tooltips.js";

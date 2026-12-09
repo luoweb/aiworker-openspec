@@ -1,5 +1,5 @@
-import { connectHost } from "@openchamber/sdk";
-import { applyHostReady } from "@openchamber/sdk/ui";
+import { connectHost } from "@aiworker/sdk";
+import { applyHostReady } from "@aiworker/sdk/ui";
 import { mountStatusController } from "./panel/status-controller.js";
 
 const root = document.querySelector<HTMLElement>("#root");

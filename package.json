@@ -21,20 +21,23 @@
     "test": "npm run build:panel && npm run build:status && npm run build:service && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
     "clean": "node -e \"for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })\""
   },
-  "openchamber": {
+  "aiworker": {
     "apiVersion": 1,
     "engines": {
-      "openchamber": ">=2.7.3"
+      "aiworker": ">=2.8.0"
     },
     "contributes": {
       "panel": {
         "id": "openspec-board",
-        "name": "OpenSpec",
+        "name": "规格变更看板",
         "icon": "assets/openspec-logo.svg",
         "entry": "panel/index.html",
         "mobile": true
       },
-      "page": true,
+      "page": {
+        "entry": "panel/index.html",
+        "title": "规格变更看板"
+      },
       "capabilities": [
         "prompt",
         "sessions",
@@ -52,11 +55,11 @@
     }
   },
   "dependencies": {
-    "@openchamber/sdk": "2.7.3",
     "cross-spawn": "^7.1.0",
     "dompurify": "^3.4.16",
     "marked": "^18.0.14",
-    "yaml": "^2.8.2"
+    "yaml": "^2.8.2",
+    "@aiworker/sdk": "2.8.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

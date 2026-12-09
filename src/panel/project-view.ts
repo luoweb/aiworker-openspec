@@ -1,4 +1,4 @@
-import { mountButton, mountTabs, mountTextField } from "@openchamber/sdk/ui";
+import { mountButton, mountTabs, mountTextField } from "@aiworker/sdk/ui";
 import { missingWorkflowSkills, type Skills, type SkillsCheck } from "../contracts.js";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import type { createResources, ReadState } from "./resources.js";
